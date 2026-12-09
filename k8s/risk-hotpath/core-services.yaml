@@ -1,0 +1,249 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-gateway
+  namespace: risk-hotpath
+  labels:
+    app: auth-gateway
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: auth-gateway
+  template:
+    metadata:
+      labels:
+        app: auth-gateway
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: auth-gateway
+          image: ghcr.io/royal2005-coder/auth-gateway:1.0.0
+          ports:
+            - containerPort: 8010
+              name: http
+          env:
+            - name: SCORING_API_URL
+              value: http://scoring-api.risk-hotpath.svc.cluster.local:8000
+            - name: FEAST_REDIS_HOST
+              value: feast-redis.risk-hotpath.svc.cluster.local
+            - name: FEAST_REDIS_PORT
+              value: "6379"
+            - name: BREAKER_TIMEOUT_MS
+              value: "110"
+            - name: DECISION_PG_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: risk-hotpath-secrets
+                  key: decision_pg_dsn
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-gateway
+  namespace: risk-hotpath
+  labels:
+    app: auth-gateway
+    app.kubernetes.io/part-of: velura
+spec:
+  selector:
+    app: auth-gateway
+  ports:
+    - name: http
+      port: 8010
+      targetPort: 8010
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scoring-api
+  namespace: risk-hotpath
+  labels:
+    app: scoring-api
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: scoring-api
+  template:
+    metadata:
+      labels:
+        app: scoring-api
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: scoring-api
+          image: ghcr.io/royal2005-coder/scoring-api:1.0.0
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: SCORER_ENDPOINT_URL
+              value: http://velura-scorer-gateway.risk-hotpath.svc.cluster.local:8080/v1/models/velura_m01_card_fraud_xgb:predict
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 150m
+              memory: 256Mi
+            limits:
+              cpu: 800m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scoring-api
+  namespace: risk-hotpath
+  labels:
+    app: scoring-api
+    app.kubernetes.io/part-of: velura
+spec:
+  selector:
+    app: scoring-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: feast-redis
+  namespace: risk-hotpath
+  labels:
+    app: feast-redis
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: feast-redis
+  template:
+    metadata:
+      labels:
+        app: feast-redis
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: ghcr.io/royal2005-coder/feast-redis:7.2.5
+          ports:
+            - containerPort: 6379
+              name: redis
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: feast-redis
+  namespace: risk-hotpath
+spec:
+  selector:
+    app: feast-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: drift-api
+  namespace: risk-hotpath
+  labels:
+    app: drift-api
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: drift-api
+  template:
+    metadata:
+      labels:
+        app: drift-api
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: drift-api
+          image: ghcr.io/royal2005-coder/drift-api:1.0.0
+          ports:
+            - containerPort: 8002
+              name: http
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: drift-api
+  namespace: risk-hotpath
+  labels:
+    app: drift-api
+    app.kubernetes.io/part-of: velura
+spec:
+  selector:
+    app: drift-api
+  ports:
+    - name: http
+      port: 8002
+      targetPort: 8002

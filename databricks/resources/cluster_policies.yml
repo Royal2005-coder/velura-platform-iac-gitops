@@ -1,0 +1,40 @@
+resources:
+  cluster_policies:
+    velura_cost_guardrail:
+      name: "[${bundle.target}] VELURA Banking MLOps Cost Guardrail Policy"
+      description: "Enforces autotermination_minutes <= 15, max_workers <= 4, and SPOT_WITH_FALLBACK compute guardrails."
+      max_clusters_per_user: 3
+      definition: |
+        {
+          "autotermination_minutes": {
+            "type": "range",
+            "minValue": 5,
+            "maxValue": 15,
+            "defaultValue": 10
+          },
+          "autoscale.min_workers": {
+            "type": "range",
+            "minValue": 1,
+            "maxValue": 2,
+            "defaultValue": 1
+          },
+          "autoscale.max_workers": {
+            "type": "range",
+            "minValue": 1,
+            "maxValue": 4,
+            "defaultValue": 2
+          },
+          "aws_attributes.availability": {
+            "type": "fixed",
+            "value": "SPOT_WITH_FALLBACK"
+          },
+          "runtime_engine": {
+            "type": "allowlist",
+            "values": ["STANDARD", "PHOTON"],
+            "defaultValue": "STANDARD"
+          },
+          "data_security_mode": {
+            "type": "fixed",
+            "value": "SINGLE_USER"
+          }
+        }

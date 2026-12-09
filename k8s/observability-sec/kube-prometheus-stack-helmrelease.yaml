@@ -1,0 +1,58 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kube-prometheus-stack
+  namespace: observability-sec
+spec:
+  interval: 10m0s
+  chart:
+    spec:
+      chart: kube-prometheus-stack
+      version: "66.2.1"
+      sourceRef:
+        kind: HelmRepository
+        name: prometheus-community
+        namespace: flux-system
+  values:
+    prometheus:
+      prometheusSpec:
+        retention: 15d
+        serviceMonitorNamespaceSelector: {}
+        ruleNamespaceSelector: {}
+    alertmanager:
+      config:
+        global:
+          resolve_timeout: 1m
+        route:
+          group_by: ["alertname", "namespace", "velura_action"]
+          group_wait: 5s
+          group_interval: 10s
+          repeat_interval: 1m
+          receiver: default-null
+          routes:
+            - matchers:
+                - velura_action = "auto_rollback"
+              receiver: velura-rollback-webhook
+              group_wait: 0s
+              repeat_interval: 15s
+        receivers:
+          - name: default-null
+          - name: velura-rollback-webhook
+            webhook_configs:
+              - url: http://promotion-bridge.aiops-agents.svc.cluster.local:8095/v1/webhooks/alertmanager-rollback
+                send_resolved: true
+    grafana:
+      enabled: true
+      sidecar:
+        dashboards:
+          enabled: true
+          label: grafana_dashboard
+          labelValue: "1"
+          searchNamespace: observability-sec
+      additionalDataSources:
+        - name: Prometheus
+          uid: prometheus
+          type: prometheus
+          url: http://kube-prometheus-stack-prometheus.observability-sec.svc.cluster.local:9090
+          access: proxy
+          isDefault: true

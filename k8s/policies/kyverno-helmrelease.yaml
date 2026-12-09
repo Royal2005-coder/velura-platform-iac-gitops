@@ -1,0 +1,28 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kyverno
+  namespace: observability-sec
+spec:
+  interval: 10m0s
+  chart:
+    spec:
+      chart: kyverno
+      version: "3.3.4"
+      sourceRef:
+        kind: HelmRepository
+        name: kyverno
+        namespace: flux-system
+  values:
+    admissionController:
+      replicas: 1
+      container:
+        securityContext:
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+    backgroundController:
+      replicas: 1
+    cleanupController:
+      replicas: 1
+    reportsController:
+      replicas: 1

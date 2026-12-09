@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: coroot-node-agent
+  namespace: observability-sec
+  labels:
+    app: coroot-node-agent
+spec:
+  selector:
+    matchLabels:
+      app: coroot-node-agent
+  template:
+    metadata:
+      labels:
+        app: coroot-node-agent
+    spec:
+      hostPID: true
+      containers:
+        - name: coroot-node-agent
+          image: ghcr.io/coroot/coroot-node-agent:v1.24.0
+          args:
+            - "--coroot-url=http://coroot-server.observability-sec.svc.cluster.local:8080"
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: tracefs
+              mountPath: /sys/kernel/tracing
+              readOnly: true
+            - name: debugfs
+              mountPath: /sys/kernel/debug
+              readOnly: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      volumes:
+        - name: tracefs
+          hostPath:
+            path: /sys/kernel/tracing
+        - name: debugfs
+          hostPath:
+            path: /sys/kernel/debug
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coroot-server
+  namespace: observability-sec
+  labels:
+    app: coroot-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: coroot-server
+  template:
+    metadata:
+      labels:
+        app: coroot-server
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: coroot-server
+          image: ghcr.io/coroot/coroot:v1.11.0
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: PROMETHEUS_URL
+              value: http://kube-prometheus-stack-prometheus.observability-sec.svc.cluster.local:9090
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: coroot-server
+  namespace: observability-sec
+spec:
+  selector:
+    app: coroot-server
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

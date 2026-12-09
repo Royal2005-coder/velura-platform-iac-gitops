@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: rtx4060-llm-host
+  namespace: aiops-agents
+  labels:
+    velura.io/bridge: workstation-rtx4060
+spec:
+  clusterIP: None
+  ports:
+    - name: llm-http
+      protocol: TCP
+      port: 8085
+      targetPort: 8085
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: rtx4060-llm-host
+  namespace: aiops-agents
+  annotations:
+    velura.io/note: "Workstation LAN/Node IP bridging RTX 4060 llama.cpp :8085 (never 127.0.0.1 or host.docker.internal)"
+subsets:
+  - addresses:
+      - ip: 192.168.1.100
+    ports:
+      - name: llm-http
+        port: 8085
+        protocol: TCP

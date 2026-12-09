@@ -1,0 +1,54 @@
+resources:
+  schemas:
+    bronze:
+      catalog_name: ${var.catalog}
+      name: bronze
+      comment: "VELURA raw Kafka/Outbox/ISO-8583 ingestion tables"
+    silver:
+      catalog_name: ${var.catalog}
+      name: silver
+      comment: "VELURA cleansed & tokenized banking transactions and mobile sessions"
+    gold:
+      catalog_name: ${var.catalog}
+      name: gold
+      comment: "VELURA Dual-Plane feature tables, fact_transaction, and delayed_labels (Log-and-Wait)"
+    ml:
+      catalog_name: ${var.catalog}
+      name: ml
+      comment: "VELURA Model Portfolio M01-M06 registry, calibration profiles, and 8-group degradation events"
+    governance:
+      catalog_name: ${var.catalog}
+      name: governance
+      comment: "VELURA decision_journal, T+1 reconciliation, and MRM 17-file Evidence Pack registry"
+
+  registered_models:
+    m01_card_fraud_xgb:
+      catalog_name: ${var.catalog}
+      schema_name: ml
+      name: velura_m01_card_fraud_xgb
+      comment: "M01 Real-time Card Fraud XGBoost + LogReg baseline (ONNX + JSON)"
+    m02_ato_cep_classifier:
+      catalog_name: ${var.catalog}
+      schema_name: ml
+      name: velura_m02_ato_cep_classifier
+      comment: "M02 Account Takeover Flink CEP + LightGBM/XGBoost session classifier"
+    m03_anomaly_isoforest:
+      catalog_name: ${var.catalog}
+      schema_name: ml
+      name: velura_m03_anomaly_isoforest
+      comment: "M03 Isolation Forest zero-day shadow anomaly detector"
+    m04_behavioral_velocity:
+      catalog_name: ${var.catalog}
+      schema_name: ml
+      name: velura_m04_behavioral_velocity
+      comment: "M04 Behavioral & merchant velocity HistGradientBoosting enrichment scorer"
+    m05_graph_fraud_gnn:
+      catalog_name: ${var.catalog}
+      schema_name: ml
+      name: velura_m05_graph_fraud_gnn
+      comment: "M05 PyTorch GraphSAGE Card-Device-Merchant-Payee bipartite fraud ring scorer"
+    m06_prob_calibrator:
+      catalog_name: ${var.catalog}
+      schema_name: ml
+      name: velura_m06_prob_calibrator
+      comment: "M06 Isotonic/Platt probability calibrator before ThresholdPolicy"

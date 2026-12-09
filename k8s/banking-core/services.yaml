@@ -1,0 +1,305 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apache-fineract
+  namespace: banking-core
+  labels:
+    app: apache-fineract
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: apache-fineract
+  template:
+    metadata:
+      labels:
+        app: apache-fineract
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: fineract
+          image: ghcr.io/royal2005-coder/fineract-ledger:1.0.0
+          ports:
+            - containerPort: 8080
+              name: http
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: apache-fineract
+  namespace: banking-core
+spec:
+  selector:
+    app: apache-fineract
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paymentlab-iso8583-switch
+  namespace: banking-core
+  labels:
+    app: paymentlab-iso8583-switch
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: paymentlab-iso8583-switch
+  template:
+    metadata:
+      labels:
+        app: paymentlab-iso8583-switch
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: iso8583-switch
+          image: ghcr.io/royal2005-coder/paymentlab-switch:1.0.0
+          ports:
+            - containerPort: 8583
+              name: iso8583
+          env:
+            - name: AUTH_GATEWAY_URL
+              value: http://auth-gateway.risk-hotpath.svc.cluster.local:8010
+            - name: PAN_HMAC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: banking-core-secrets
+                  key: pan_hmac_secret
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paymentlab-iso8583-switch
+  namespace: banking-core
+spec:
+  selector:
+    app: paymentlab-iso8583-switch
+  ports:
+    - name: iso8583
+      port: 8583
+      targetPort: 8583
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webhook-ingress
+  namespace: banking-core
+  labels:
+    app: webhook-ingress
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: webhook-ingress
+  template:
+    metadata:
+      labels:
+        app: webhook-ingress
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: webhook-ingress
+          image: ghcr.io/royal2005-coder/webhook-ingress:1.0.0
+          ports:
+            - containerPort: 8011
+              name: http
+          env:
+            - name: AUTH_GATEWAY_URL
+              value: http://auth-gateway.risk-hotpath.svc.cluster.local:8010
+            - name: LITHIC_HMAC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: banking-core-secrets
+                  key: lithic_webhook_hmac_secret
+            - name: STRIPE_HMAC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: banking-core-secrets
+                  key: stripe_webhook_hmac_secret
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: webhook-ingress
+  namespace: banking-core
+spec:
+  selector:
+    app: webhook-ingress
+  ports:
+    - name: http
+      port: 8011
+      targetPort: 8011
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mobile-bff
+  namespace: banking-core
+  labels:
+    app: mobile-bff
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mobile-bff
+  template:
+    metadata:
+      labels:
+        app: mobile-bff
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mobile-bff
+          image: ghcr.io/royal2005-coder/mobile-bff:1.0.0
+          ports:
+            - containerPort: 8081
+              name: http
+          env:
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: velura-kafka-kafka-bootstrap.streaming-data.svc.cluster.local:9092
+            - name: KEYCLOAK_ISSUER_URL
+              value: http://keycloak.banking-core.svc.cluster.local:8443/realms/velura
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mobile-bff
+  namespace: banking-core
+spec:
+  selector:
+    app: mobile-bff
+  ports:
+    - name: http
+      port: 8081
+      targetPort: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: banking-core
+  labels:
+    app: keycloak
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: keycloak
+          image: ghcr.io/royal2005-coder/keycloak:25.0.0
+          ports:
+            - containerPort: 8443
+              name: https
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: banking-core
+spec:
+  selector:
+    app: keycloak
+  ports:
+    - name: https
+      port: 8443
+      targetPort: 8443

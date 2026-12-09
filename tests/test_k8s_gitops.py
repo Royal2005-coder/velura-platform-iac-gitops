@@ -1,0 +1,358 @@
+"""K3s Zero-Trust GitOps validation tests (real kubeconform + policy/network/dashboard checks)."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+K8S_DIR = REPO_ROOT / "k8s"
+
+EXPECTED_NAMESPACES = {
+    "flux-system",
+    "banking-core",
+    "risk-hotpath",
+    "streaming-data",
+    "aiops-agents",
+    "observability-sec",
+}
+WORKLOAD_NAMESPACES = {
+    "banking-core",
+    "risk-hotpath",
+    "streaming-data",
+    "aiops-agents",
+}
+NON_FLUX_NAMESPACES = EXPECTED_NAMESPACES - {"flux-system"}
+FORBIDDEN_HEAVY_BATCH = ("spark", "airflow", "kubeflow", "hive-metastore", "hivemetastore", "datahub")
+
+
+def _tool_env() -> dict[str, str]:
+    env = dict(os.environ)
+    local_bin = str(Path.home() / ".local" / "bin")
+    env["PATH"] = f"{local_bin}:{env.get('PATH', '')}"
+    return env
+
+
+def _load_all_k8s_docs() -> list[tuple[Path, dict]]:
+    docs: list[tuple[Path, dict]] = []
+    for path in sorted(K8S_DIR.rglob("*.yaml")):
+        if path.name == "kustomization.yaml":
+            continue
+        with path.open("r", encoding="utf-8") as f:
+            for doc in yaml.safe_load_all(f):
+                if isinstance(doc, dict) and doc.get("kind"):
+                    docs.append((path, doc))
+    return docs
+
+
+def test_kubeconform_strict_passes_all_manifests() -> None:
+    env = _tool_env()
+    kubeconform = shutil.which("kubeconform", path=env["PATH"])
+    assert kubeconform is not None, "kubeconform must be installed via scripts/install_tools.sh"
+
+    manifest_files = sorted(
+        str(p) for p in K8S_DIR.rglob("*.yaml") if p.name != "kustomization.yaml"
+    )
+    assert manifest_files, "No k8s YAML manifests found"
+
+    proc = subprocess.run(
+        [kubeconform, "-strict", "-ignore-missing-schemas", "-summary", *manifest_files],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"kubeconform failed:\n{proc.stdout}\n{proc.stderr}"
+    assert "Invalid: 0, Errors: 0" in proc.stdout
+
+
+def test_exactly_six_canonical_namespaces_and_no_heavy_batch() -> None:
+    docs = _load_all_k8s_docs()
+    ns_kinds = {
+        doc["metadata"]["name"]
+        for _, doc in docs
+        if doc.get("kind") == "Namespace"
+    }
+    assert ns_kinds == EXPECTED_NAMESPACES
+
+    for path, doc in docs:
+        ns = doc.get("metadata", {}).get("namespace")
+        if ns is not None:
+            assert ns in EXPECTED_NAMESPACES, f"Unexpected namespace {ns!r} in {path}"
+
+        # Ensure no Spark, Airflow, Kubeflow, Hive Metastore, or DataHub workloads exist in K3s
+        kind_lower = doc.get("kind", "").lower()
+        name_lower = doc.get("metadata", {}).get("name", "").lower()
+        for forbidden in FORBIDDEN_HEAVY_BATCH:
+            assert forbidden not in kind_lower, f"Forbidden engine {forbidden} in kind of {path}"
+            assert forbidden not in name_lower, f"Forbidden engine {forbidden} in name of {path}"
+        if doc.get("kind") in {"Deployment", "DaemonSet", "StatefulSet"}:
+            containers = doc["spec"]["template"]["spec"].get("containers", [])
+            for c in containers:
+                img = c.get("image", "").lower()
+                for forbidden in FORBIDDEN_HEAVY_BATCH:
+                    assert forbidden not in img, f"Forbidden image {img} in {path}"
+
+
+def test_network_policies_default_deny_coredns_and_allow_matrix() -> None:
+    docs = _load_all_k8s_docs()
+    netpols = [doc for _, doc in docs if doc.get("kind") == "NetworkPolicy"]
+
+    # Default-deny ingress+egress & CoreDNS UDP/TCP 53 in all 5 non-flux namespaces
+    for ns in NON_FLUX_NAMESPACES:
+        ns_pols = [p for p in netpols if p["metadata"]["namespace"] == ns]
+        deny_pols = [
+            p
+            for p in ns_pols
+            if p["spec"].get("podSelector") == {}
+            and set(p["spec"].get("policyTypes", [])) == {"Ingress", "Egress"}
+            and "ingress" not in p["spec"]
+            and "egress" not in p["spec"]
+        ]
+        assert deny_pols, f"Missing Default-Deny NetworkPolicy in {ns}"
+
+        dns_pols = [
+            p
+            for p in ns_pols
+            if "allow-coredns" in p["metadata"]["name"]
+            and any(
+                {pt.get("protocol"): pt.get("port") for pt in rule.get("ports", [])}
+                == {"UDP": 53, "TCP": 53}
+                for rule in p["spec"].get("egress", [])
+            )
+        ]
+        assert dns_pols, f"Missing CoreDNS UDP/TCP 53 NetworkPolicy in {ns}"
+
+    # Verify key inter-namespace allow-list ports from SPEC.md §3.1
+    aiops_allow = next(
+        p
+        for p in netpols
+        if p["metadata"]["namespace"] == "aiops-agents"
+        and p["metadata"]["name"] == "aiops-agents-allow-matrix"
+    )
+    aiops_egress_ports = {
+        pt["port"]
+        for rule in aiops_allow["spec"]["egress"]
+        for pt in rule.get("ports", [])
+    }
+    assert {9090, 8080, 8002, 8010, 8085, 443, 9297}.issubset(aiops_egress_ports)
+
+    # Alertmanager -> promotion-bridge:8095 & scoped :8080 egress in observability-sec
+    aiops_ingress_8095 = any(
+        any(
+            f.get("namespaceSelector", {}).get("matchLabels", {}).get("kubernetes.io/metadata.name")
+            == "observability-sec"
+            for f in rule.get("from", [])
+        )
+        and any(pt.get("port") == 8095 for pt in rule.get("ports", []))
+        for rule in aiops_allow["spec"]["ingress"]
+    )
+    assert aiops_ingress_8095, "aiops-agents must allow ingress from observability-sec on 8095"
+
+    obs_allow = next(
+        p
+        for p in netpols
+        if p["metadata"]["namespace"] == "observability-sec"
+        and p["metadata"]["name"] == "observability-sec-allow-matrix"
+    )
+    obs_egress_8095 = any(
+        any(
+            t.get("namespaceSelector", {}).get("matchLabels", {}).get("kubernetes.io/metadata.name")
+            == "aiops-agents"
+            for t in rule.get("to", [])
+        )
+        and any(pt.get("port") == 8095 for pt in rule.get("ports", []))
+        for rule in obs_allow["spec"]["egress"]
+    )
+    assert obs_egress_8095, "observability-sec must allow egress to aiops-agents on 8095"
+
+    for rule in obs_allow["spec"]["egress"]:
+        ports = {pt.get("port") for pt in rule.get("ports", [])}
+        if 8080 in ports:
+            assert rule.get("to"), "observability-sec egress :8080 must be explicitly scoped with 'to'"
+
+    # Traefik kube-system -> risk-hotpath:8080
+    risk_allow = next(
+        p
+        for p in netpols
+        if p["metadata"]["namespace"] == "risk-hotpath"
+        and p["metadata"]["name"] == "risk-hotpath-allow-matrix"
+    )
+    traefik_ingress_8080 = any(
+        any(
+            f.get("namespaceSelector", {}).get("matchLabels", {}).get("kubernetes.io/metadata.name")
+            == "kube-system"
+            and f.get("podSelector", {}).get("matchLabels", {}).get("app.kubernetes.io/name")
+            == "traefik"
+            for f in rule.get("from", [])
+        )
+        and any(pt.get("port") == 8080 for pt in rule.get("ports", []))
+        for rule in risk_allow["spec"]["ingress"]
+    )
+    assert traefik_ingress_8080, "risk-hotpath must allow ingress from kube-system traefik on 8080"
+
+
+def test_kyverno_policies_and_eso_vault_secrets() -> None:
+    docs = _load_all_k8s_docs()
+    cluster_policies = [doc for _, doc in docs if doc.get("kind") == "ClusterPolicy"]
+    assert len(cluster_policies) >= 2
+
+    all_rules = [r for cp in cluster_policies for r in cp["spec"]["rules"]]
+    cosign_rules = [r for r in all_rules if "verifyImages" in r]
+    assert cosign_rules, "Kyverno must enforce Cosign verifyImages"
+    for r in cosign_rules:
+        res = r["match"]["any"][0]["resources"]
+        namespaces = set(res["namespaces"])
+        assert namespaces == WORKLOAD_NAMESPACES
+        assert res["selector"]["matchLabels"] == {"app.kubernetes.io/part-of": "velura"}
+
+    verify_policy = next(
+        cp for cp in cluster_policies if cp["metadata"]["name"] == "velura-verify-cosign-images"
+    )
+    for r in verify_policy["spec"]["rules"]:
+        assert (
+            r["match"]["any"][0]["resources"]["selector"]["matchLabels"]
+            == {"app.kubernetes.io/part-of": "velura"}
+        )
+
+    deployments = [
+        (p, doc)
+        for p, doc in docs
+        if doc.get("kind") == "Deployment" and doc["metadata"].get("namespace") in WORKLOAD_NAMESPACES
+    ]
+    assert deployments
+    for p, dep in deployments:
+        assert dep["metadata"]["labels"].get("app.kubernetes.io/part-of") == "velura", (
+            f"Deployment {dep['metadata']['name']} in {p} missing app.kubernetes.io/part-of: velura"
+        )
+        assert (
+            dep["spec"]["template"]["metadata"]["labels"].get("app.kubernetes.io/part-of") == "velura"
+        ), f"Pod template {dep['metadata']['name']} in {p} missing app.kubernetes.io/part-of: velura"
+
+    policy_text = "\n".join(yaml.safe_dump(cp) for cp in cluster_policies)
+    assert "runAsNonRoot: true" in policy_text
+    assert "allowPrivilegeEscalation: false" in policy_text
+
+    stores = [doc for _, doc in docs if doc.get("kind") == "ClusterSecretStore"]
+    assert stores and stores[0]["spec"]["provider"]["vault"]["server"].startswith("https://vault.")
+    ext_secrets = [doc for _, doc in docs if doc.get("kind") == "ExternalSecret"]
+    assert {es["metadata"]["namespace"] for es in ext_secrets} == WORKLOAD_NAMESPACES
+
+    banking_es = next(es for es in ext_secrets if es["metadata"]["namespace"] == "banking-core")
+    banking_keys = {item["secretKey"] for item in banking_es["spec"]["data"]}
+    assert {"username", "password", "aws_emulator_ca_crt"}.issubset(banking_keys)
+
+    aiops_es = next(es for es in ext_secrets if es["metadata"]["namespace"] == "aiops-agents")
+    aiops_keys = {item["secretKey"] for item in aiops_es["spec"]["data"]}
+    assert {"llm_base_url", "llm_api_key", "llm_model"}.issubset(aiops_keys)
+
+
+def test_cnpg_barman_canary_rtx4060_and_observability() -> None:
+    docs = _load_all_k8s_docs()
+
+    # CloudNativePG + Barman PITR (no 127.0.0.1 loopback; uses aws-emulator-host + endpointCA)
+    cnpg_clusters = [doc for _, doc in docs if doc.get("kind") == "Cluster"]
+    assert len(cnpg_clusters) == 1
+    barman = cnpg_clusters[0]["spec"]["backup"]["barmanObjectStore"]
+    assert barman["destinationPath"].startswith("s3://")
+    assert "9297" in barman["endpointURL"]
+    assert "127.0.0.1" not in barman["endpointURL"]
+    assert "aws-emulator-host.banking-core.svc.cluster.local:9297" in barman["endpointURL"]
+    assert barman["endpointCA"] == {"name": "banking-core-secrets", "key": "aws_emulator_ca_crt"}
+
+    # Shadow / Canary HTTPRoute & Alertmanager rollback rule + ServiceMonitors + promotion-bridge
+    svc_names = {
+        (doc["metadata"].get("namespace"), doc["metadata"]["name"])
+        for _, doc in docs
+        if doc.get("kind") == "Service"
+    }
+    for track in ("velura-scorer-champion", "velura-scorer-shadow", "velura-scorer-canary"):
+        assert ("risk-hotpath", track) in svc_names
+    assert ("aiops-agents", "promotion-bridge") in svc_names
+    assert ("banking-core", "aws-emulator-host") in svc_names
+    assert ("streaming-data", "aws-emulator-host") in svc_names
+
+    # Verify promotion-bridge Deployment & mobile-bff Kafka bootstrap DNS & outbox-s3-shipper endpoint
+    dep_by_name = {
+        (doc["metadata"]["namespace"], doc["metadata"]["name"]): doc
+        for _, doc in docs
+        if doc.get("kind") == "Deployment"
+    }
+    promo_dep = dep_by_name[("aiops-agents", "promotion-bridge")]
+    promo_c = promo_dep["spec"]["template"]["spec"]["containers"][0]
+    assert promo_c["image"] == "ghcr.io/royal2005-coder/promotion-bridge:v1.0.0"
+    assert promo_c["securityContext"]["runAsNonRoot"] is True
+    assert promo_c["securityContext"]["allowPrivilegeEscalation"] is False
+    assert promo_c["ports"][0]["containerPort"] == 8095
+
+    bff_env = {
+        e["name"]: e["value"]
+        for e in dep_by_name[("banking-core", "mobile-bff")]["spec"]["template"]["spec"]["containers"][0]["env"]
+    }
+    assert bff_env["KAFKA_BOOTSTRAP_SERVERS"] == "velura-kafka-kafka-bootstrap.streaming-data.svc.cluster.local:9092"
+
+    shipper_env = {
+        e["name"]: e.get("value")
+        for e in dep_by_name[("streaming-data", "outbox-s3-shipper")]["spec"]["template"]["spec"]["containers"][0]["env"]
+    }
+    assert shipper_env["AWS_ENDPOINT_URL"] == "https://aws-emulator-host.streaming-data.svc.cluster.local:9297"
+
+    routes = [doc for _, doc in docs if doc.get("kind") == "HTTPRoute"]
+    assert len(routes) == 1
+    assert routes[0]["metadata"]["annotations"]["velura.io/canary-progression"] == "100/0 -> 90/10 -> 50/50 -> 0/100"
+    filters = routes[0]["spec"]["rules"][0]["filters"]
+    assert any(f["type"] == "RequestMirror" for f in filters)
+
+    prom_rules = [doc for _, doc in docs if doc.get("kind") == "PrometheusRule"]
+    assert prom_rules and prom_rules[0]["metadata"]["namespace"] == "risk-hotpath"
+    prom_rule_text = yaml.safe_dump(prom_rules[0])
+    for metric_name in (
+        "velura_auth_request_duration_seconds_bucket",
+        "velura_auth_fallback_total",
+        "velura_auth_requests_total",
+    ):
+        assert metric_name in prom_rule_text
+
+    svc_monitors = [doc for _, doc in docs if doc.get("kind") == "ServiceMonitor"]
+    assert len(svc_monitors) >= 2
+    assert all(sm["metadata"]["namespace"] == "risk-hotpath" for sm in svc_monitors)
+
+    # rtx4060-llm-host & aws-emulator-host manual Endpoints (never 127.0.0.1/host.docker.internal)
+    for ep_name, expected_port in (
+        ("rtx4060-llm-host", 8085),
+        ("aws-emulator-host", 9297),
+    ):
+        matching_eps = [
+            doc
+            for _, doc in docs
+            if doc.get("kind") == "Endpoints" and doc["metadata"]["name"] == ep_name
+        ]
+        assert matching_eps, f"Missing Endpoints {ep_name}"
+        for ep in matching_eps:
+            ip = ep["subsets"][0]["addresses"][0]["ip"]
+            port = ep["subsets"][0]["ports"][0]["port"]
+            assert port == expected_port
+            assert ip not in {"127.0.0.1", "localhost", "host.docker.internal"}
+
+    # Coroot eBPF DaemonSet & OTel Collector
+    daemonsets = [doc for _, doc in docs if doc.get("kind") == "DaemonSet"]
+    assert any("coroot" in ds["metadata"]["name"] for ds in daemonsets)
+    assert ("observability-sec", "otel-collector") in svc_names
+
+
+def test_grafana_sre_operational_dashboard_json() -> None:
+    dash_path = K8S_DIR / "observability-sec" / "dashboards" / "grafana-sre-operational-health.json"
+    data = json.loads(dash_path.read_text(encoding="utf-8"))
+    assert data["uid"] == "velura-sre-operational-health"
+    assert data["schemaVersion"] == 39
+    assert len(data["panels"]) >= 8
+    titles = " ".join(p["title"] for p in data["panels"])
+    assert "Circuit Breaker" in titles
+    assert "Kyverno" in titles
+    assert "Coroot eBPF" in titles
+    assert "RTX 4060" in titles

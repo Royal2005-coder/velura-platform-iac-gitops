@@ -1,0 +1,259 @@
+{
+  "uid": "velura-sre-operational-health",
+  "title": "VELURA Operational & SRE Health (K3s + Coroot eBPF + Kyverno)",
+  "description": "Real-time SRE and operational telemetry across the 6 VELURA K3s Zero-Trust namespaces: Auth Gateway SLO (<300ms), Dual Circuit Breakers (<120ms), Shadow/Canary ONNX Scorers, Flink CEP (<3s), Kafka/DLQ, Kyverno admissions, Coroot eBPF, and RTX 4060 VRAM.",
+  "tags": ["velura", "sre", "k3s", "coroot-ebpf", "kyverno", "banking-mlops"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Auth Gateway P95 Latency (SLO < 300ms)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "yellow", "value": 250},
+              {"color": "red", "value": 300}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "1000 * histogram_quantile(0.95, sum(rate(velura_auth_request_duration_seconds_bucket[5m])) by (le))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Fallback Rate (%) — Circuit Breaker < 120ms",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "yellow", "value": 0.01},
+              {"color": "red", "value": 0.02}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "sum(rate(velura_auth_fallback_total[5m])) / clamp_min(sum(rate(velura_auth_requests_total[5m])), 1)"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Flink CEP Detection Latency P95 (SLO < 3000ms)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "yellow", "value": 2000},
+              {"color": "red", "value": 3000}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "histogram_quantile(0.95, sum(rate(velura_flink_cep_detection_latency_ms_bucket[5m])) by (le))"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Kyverno Policy Violations (24h)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "red", "value": 1}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "sum(kyverno_policy_results_total{policy_result=\"fail\",namespace=~\"banking-core|risk-hotpath|streaming-data|aiops-agents\"}) or vector(0)"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Authorization Gateway & Webhook Throughput (req/s)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "sum by (channel, decision) (rate(velura_auth_requests_total[1m]))",
+          "legendFormat": "{{channel}} - {{decision}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "sum by (provider) (rate(velura_webhook_requests_total[1m]))",
+          "legendFormat": "webhook:{{provider}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Circuit Breakers (feast_breaker vs scorer_breaker) & Latency Breakdown",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "ms"}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "1000 * histogram_quantile(0.95, sum(rate(velura_feast_redis_duration_seconds_bucket[1m])) by (le))",
+          "legendFormat": "Feast Redis P95"
+        },
+        {
+          "refId": "B",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "1000 * histogram_quantile(0.95, sum(rate(velura_scorer_duration_seconds_bucket[1m])) by (le))",
+          "legendFormat": "Scoring/ONNX P95"
+        },
+        {
+          "refId": "C",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "sum by (breaker) (velura_circuit_breaker_state)",
+          "legendFormat": "breaker_state:{{breaker}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Shadow vs Canary vs Champion Scorer Error Rate & Latency",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 12, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "ms"}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "1000 * histogram_quantile(0.95, sum by (le, track) (rate(http_request_duration_seconds_bucket{namespace=\"risk-hotpath\",app=\"velura-scorer\"}[1m])))",
+          "legendFormat": "{{track}} P95 ms"
+        },
+        {
+          "refId": "B",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "sum by (track) (rate(http_requests_total{namespace=\"risk-hotpath\",app=\"velura-scorer\",status=~\"5..\"}[1m]))",
+          "legendFormat": "{{track}} 5xx/s"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Coroot eBPF Container RTT & CPU Saturation by Namespace",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 12, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "histogram_quantile(0.95, sum by (le, namespace) (rate(container_net_tcp_roundtrip_time_seconds_bucket{namespace=~\"banking-core|risk-hotpath|streaming-data|aiops-agents|observability-sec\"}[1m])))",
+          "legendFormat": "eBPF TCP RTT {{namespace}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Kafka Consumer Lag, DLQ Rate & Outbox-to-S3 Shipper",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 20, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "sum by (topic) (kafka_consumergroup_lag{namespace=\"streaming-data\"})",
+          "legendFormat": "lag:{{topic}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "sum(rate(velura_dlq_events_total[5m]))",
+          "legendFormat": "DLQ events/s"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "RTX 4060 AgentOps LLM VRAM Budget (<= 5.5 GiB) & OTel Redactions",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 20, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "decgbytes"}, "overrides": []},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "velura_rtx4060_vram_used_bytes / 1073741824",
+          "legendFormat": "RTX 4060 VRAM Used (GiB)"
+        },
+        {
+          "refId": "B",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "sum(rate(velura_pii_redactions_total[5m]))",
+          "legendFormat": "Upstream PII/PAN Redactions/s"
+        }
+      ]
+    }
+  ]
+}

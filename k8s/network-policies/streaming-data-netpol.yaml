@@ -1,0 +1,90 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: streaming-data-allow-matrix
+  namespace: streaming-data
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Internal Kafka (9092/9093), Schema Registry (8081), Flink JobManager/TaskManager (6123/8081)
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093
+        - protocol: TCP
+          port: 8081
+        - protocol: TCP
+          port: 6123
+    # Banking core -> Kafka (9092)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: banking-core
+      ports:
+        - protocol: TCP
+          port: 9092
+    # Risk hotpath -> Kafka (9092)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: risk-hotpath
+      ports:
+        - protocol: TCP
+          port: 9092
+    # Observability scraping
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability-sec
+      ports:
+        - protocol: TCP
+          port: 9404
+        - protocol: TCP
+          port: 9249
+        - protocol: TCP
+          port: 8081
+  egress:
+    # Internal streaming-data
+    - to:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093
+        - protocol: TCP
+          port: 8081
+        - protocol: TCP
+          port: 6123
+    # Flink Online Features -> Feast Redis Online Push in risk-hotpath (6379)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: risk-hotpath
+      ports:
+        - protocol: TCP
+          port: 6379
+    # OTel & Vault in observability-sec
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability-sec
+      ports:
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+        - protocol: TCP
+          port: 8200
+    # External S3 (443) / aws-emulator (9297) for Outbox Shipper & Feast Offline Parquet
+    - ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 9297

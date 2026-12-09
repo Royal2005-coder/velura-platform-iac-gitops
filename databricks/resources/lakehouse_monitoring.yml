@@ -1,0 +1,30 @@
+resources:
+  quality_monitors:
+    decision_journal_monitor:
+      table_name: ${var.catalog}.governance.decision_journal
+      assets_dir: /Workspace/Shared/velura/monitoring/${bundle.target}/decision_journal
+      output_schema_name: ${var.catalog}.ml
+      warehouse_id: ${var.warehouse_id}
+      inference_log:
+        granularities:
+          - "1 hour"
+          - "1 day"
+        model_id_col: model_version
+        prediction_col: score
+        problem_type: PROBLEM_TYPE_CLASSIFICATION
+        timestamp_col: created_at_utc
+      slicing_exprs:
+        - fallback
+        - fallback_cause
+        - decision
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: "UTC"
+
+  dashboards:
+    velura_executive_health:
+      display_name: "[${bundle.target}] VELURA Executive Statistical & Model Degradation Health"
+      file_path: ../src/dashboards/velura_executive_health.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ml

@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - helm-repository.yaml
+  - kube-prometheus-stack-helmrelease.yaml
+  - coroot-ebpf.yaml
+  - otel-collector.yaml
+configMapGenerator:
+  - name: velura-sre-operational-health-dashboard
+    namespace: observability-sec
+    options:
+      labels:
+        grafana_dashboard: "1"
+    files:
+      - dashboards/grafana-sre-operational-health.json

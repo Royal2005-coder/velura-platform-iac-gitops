@@ -1,0 +1,84 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: aiops-agents-allow-matrix
+  namespace: aiops-agents
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Internal agentgateway (8080) -> MCP Tool Servers (8090) -> Agents
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8090
+    # Observability scraping & Alertmanager auto-rollback webhook -> promotion-bridge (8095)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability-sec
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8090
+        - protocol: TCP
+          port: 8095
+  egress:
+    # Internal agentgateway & MCP servers
+    - to:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8090
+    # Observability read-only: Prometheus (9090), Coroot (8080), OTel (4317/4318), Vault (8200)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability-sec
+      ports:
+        - protocol: TCP
+          port: 9090
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+        - protocol: TCP
+          port: 8200
+    # Risk hotpath read-only: Drift API (8002) & Auth Gateway GET /v1/decisions/* (8010)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: risk-hotpath
+      ports:
+        - protocol: TCP
+          port: 8002
+        - protocol: TCP
+          port: 8010
+    # Shared cluster LiteLLM gateway (observability/litellm:4000)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 4000
+    # External: S3 Evidence Pack read-only (443/9297), Shared Qwen 27B (443/8000) & local llama.cpp (8085)
+    - ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 9297
+        - protocol: TCP
+          port: 8085

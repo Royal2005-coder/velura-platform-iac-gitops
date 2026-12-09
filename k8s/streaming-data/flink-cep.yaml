@@ -1,0 +1,109 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: flink-operator
+  namespace: flux-system
+spec:
+  interval: 1h0m0s
+  url: https://downloads.apache.org/flink/flink-kubernetes-operator-1.10.0/
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: flink-kubernetes-operator
+  namespace: streaming-data
+spec:
+  interval: 10m0s
+  chart:
+    spec:
+      chart: flink-kubernetes-operator
+      version: "1.10.0"
+      sourceRef:
+        kind: HelmRepository
+        name: flink-operator
+        namespace: flux-system
+  values:
+    watchNamespaces:
+      - streaming-data
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: velura-flink-cep-config
+  namespace: streaming-data
+data:
+  watermark_lag_ms: "1000"
+  source_idle_timeout_ms: "500"
+  checkpoint_interval_ms: "500"
+  schema_registry_compatibility: "BACKWARD"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: outbox-s3-shipper
+  namespace: streaming-data
+  labels:
+    app: outbox-s3-shipper
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: outbox-s3-shipper
+  template:
+    metadata:
+      labels:
+        app: outbox-s3-shipper
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: outbox-s3-shipper
+          image: ghcr.io/royal2005-coder/outbox-s3-shipper:1.0.0
+          ports:
+            - containerPort: 9404
+              name: metrics
+          env:
+            - name: AWS_ENDPOINT_URL
+              value: https://aws-emulator-host.streaming-data.svc.cluster.local:9297
+            - name: VELURA_EMULATOR_CA_BUNDLE
+              value: /etc/velura/certs/aws-emulator-ca.crt
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: velura-kafka-kafka-bootstrap.streaming-data.svc.cluster.local:9092
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: streaming-data-secrets
+                  key: s3_access_key_id
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: streaming-data-secrets
+                  key: s3_secret_access_key
+          volumeMounts:
+            - name: aws-emulator-ca
+              mountPath: /etc/velura/certs
+              readOnly: true
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: aws-emulator-ca
+          secret:
+            secretName: streaming-data-secrets
+            items:
+              - key: aws_emulator_ca_crt
+                path: aws-emulator-ca.crt

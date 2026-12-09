@@ -1,0 +1,278 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentgateway
+  namespace: aiops-agents
+  labels:
+    app: agentgateway
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agentgateway
+  template:
+    metadata:
+      labels:
+        app: agentgateway
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agentgateway
+          image: ghcr.io/royal2005-coder/agentgateway:1.0.0
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: LLM_BASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: aiops-agents-secrets
+                  key: llm_base_url
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aiops-agents-secrets
+                  key: llm_api_key
+            - name: LLM_MODEL
+              valueFrom:
+                secretKeyRef:
+                  name: aiops-agents-secrets
+                  key: llm_model
+            - name: MCP_READONLY_URL
+              value: http://velura-readonly-mcp.aiops-agents.svc.cluster.local:8090
+            - name: LANGFUSE_BRIDGE_URL
+              value: http://langfuse-bridge.aiops-agents.svc.cluster.local:8080
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-collector.observability-sec.svc.cluster.local:4317
+            - name: PII_REDACTION_MODE
+              value: strict-upstream
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentgateway
+  namespace: aiops-agents
+spec:
+  selector:
+    app: agentgateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: velura-readonly-mcp
+  namespace: aiops-agents
+  labels:
+    app: velura-readonly-mcp
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: velura-readonly-mcp
+  template:
+    metadata:
+      labels:
+        app: velura-readonly-mcp
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: readonly-mcp
+          image: ghcr.io/royal2005-coder/readonly-mcp:1.0.0
+          ports:
+            - containerPort: 8090
+              name: http
+          env:
+            - name: MCP_RBAC_MODE
+              value: READ_ONLY
+            - name: PROMETHEUS_URL
+              value: http://prometheus-operated.observability-sec.svc.cluster.local:9090
+            - name: COROOT_URL
+              value: http://coroot-server.observability-sec.svc.cluster.local:8080
+            - name: DRIFT_API_URL
+              value: http://drift-api.risk-hotpath.svc.cluster.local:8002
+            - name: AUTH_GATEWAY_URL
+              value: http://auth-gateway.risk-hotpath.svc.cluster.local:8010
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: velura-readonly-mcp
+  namespace: aiops-agents
+spec:
+  selector:
+    app: velura-readonly-mcp
+  ports:
+    - name: http
+      port: 8090
+      targetPort: 8090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langfuse-bridge
+  namespace: aiops-agents
+  labels:
+    app: langfuse-bridge
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: langfuse-bridge
+  template:
+    metadata:
+      labels:
+        app: langfuse-bridge
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: langfuse-bridge
+          image: ghcr.io/royal2005-coder/langfuse-bridge:1.0.0
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: LANGFUSE_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aiops-agents-secrets
+                  key: langfuse_public_key
+            - name: LANGFUSE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aiops-agents-secrets
+                  key: langfuse_secret_key
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: langfuse-bridge
+  namespace: aiops-agents
+spec:
+  selector:
+    app: langfuse-bridge
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: promotion-bridge
+  namespace: aiops-agents
+  labels:
+    app: promotion-bridge
+    app.kubernetes.io/part-of: velura
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: promotion-bridge
+  template:
+    metadata:
+      labels:
+        app: promotion-bridge
+        app.kubernetes.io/part-of: velura
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: promotion-bridge
+          image: ghcr.io/royal2005-coder/promotion-bridge:v1.0.0
+          ports:
+            - containerPort: 8095
+              name: http
+          env:
+            - name: HTTPROUTE_NAME
+              value: velura-scorer-route
+            - name: HTTPROUTE_NAMESPACE
+              value: risk-hotpath
+            - name: ROLLBACK_SLA_SECONDS
+              value: "60"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-collector.observability-sec.svc.cluster.local:4317
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: promotion-bridge
+  namespace: aiops-agents
+spec:
+  selector:
+    app: promotion-bridge
+  ports:
+    - name: http
+      port: 8095
+      targetPort: 8095

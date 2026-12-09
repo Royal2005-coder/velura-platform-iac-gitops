@@ -1,0 +1,98 @@
+resources:
+  jobs:
+    velura_uc_ddl_bootstrap:
+      name: "[${bundle.target}] VELURA UC Tables & Contracts Bootstrap"
+      tasks:
+        - task_key: bootstrap_uc_sql
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/sql/01_bootstrap_uc_tables.sql
+            parameters:
+              catalog: ${var.catalog}
+
+    velura_medallion_etl:
+      name: "[${bundle.target}] VELURA Medallion ETL & Dual-Plane Offline Features"
+      schedule:
+        quartz_cron_expression: "0 0/15 * * * ?"
+        timezone_id: "UTC"
+        pause_status: PAUSED
+      job_clusters:
+        - job_cluster_key: velura_etl_cluster
+          new_cluster:
+            spark_version: "16.4.x-scala2.12"
+            node_type_id: "i3.xlarge"
+            policy_id: ${resources.cluster_policies.velura_cost_guardrail.id}
+            data_security_mode: SINGLE_USER
+            runtime_engine: ${var.runtime_engine}
+            autoscale:
+              min_workers: 1
+              max_workers: 4
+            aws_attributes:
+              availability: SPOT_WITH_FALLBACK
+      tasks:
+        - task_key: run_medallion_etl
+          job_cluster_key: velura_etl_cluster
+          spark_python_task:
+            python_file: ../src/jobs/medallion_etl.py
+            parameters:
+              - "--catalog"
+              - "${var.catalog}"
+              - "--s3-bucket"
+              - "${var.s3_lakehouse_bucket}"
+
+    velura_t1_reconciliation:
+      name: "[${bundle.target}] VELURA T+1 Fineract vs Decision Journal Reconciliation"
+      schedule:
+        quartz_cron_expression: "0 30 1 * * ?"
+        timezone_id: "UTC"
+        pause_status: PAUSED
+      job_clusters:
+        - job_cluster_key: velura_recon_cluster
+          new_cluster:
+            spark_version: "16.4.x-scala2.12"
+            node_type_id: "i3.xlarge"
+            policy_id: ${resources.cluster_policies.velura_cost_guardrail.id}
+            data_security_mode: SINGLE_USER
+            runtime_engine: ${var.runtime_engine}
+            autoscale:
+              min_workers: 1
+              max_workers: 4
+            aws_attributes:
+              availability: SPOT_WITH_FALLBACK
+      tasks:
+        - task_key: reconcile_t1
+          job_cluster_key: velura_recon_cluster
+          spark_python_task:
+            python_file: ../src/jobs/t1_reconciliation.py
+            parameters:
+              - "--catalog"
+              - "${var.catalog}"
+
+    velura_lakehouse_monitoring_refresh:
+      name: "[${bundle.target}] VELURA Lakehouse Monitoring & 8-Group Degradation Refresh"
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: "UTC"
+        pause_status: PAUSED
+      job_clusters:
+        - job_cluster_key: velura_monitor_cluster
+          new_cluster:
+            spark_version: "16.4.x-scala2.12"
+            node_type_id: "i3.xlarge"
+            policy_id: ${resources.cluster_policies.velura_cost_guardrail.id}
+            data_security_mode: SINGLE_USER
+            runtime_engine: ${var.runtime_engine}
+            autoscale:
+              min_workers: 1
+              max_workers: 4
+            aws_attributes:
+              availability: SPOT_WITH_FALLBACK
+      tasks:
+        - task_key: refresh_monitors_and_taxonomy
+          job_cluster_key: velura_monitor_cluster
+          spark_python_task:
+            python_file: ../src/monitoring/lakehouse_monitoring.py
+            parameters:
+              - "--catalog"
+              - "${var.catalog}"

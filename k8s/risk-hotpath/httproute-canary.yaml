@@ -1,0 +1,46 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: velura-scorer-gateway
+  namespace: risk-hotpath
+spec:
+  gatewayClassName: traefik
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: velura-scorer-route
+  namespace: risk-hotpath
+  annotations:
+    # Promotion sequence managed by M3 GitOps Promotion Bridge after Human Approval:
+    # Stage 0 (Shadow 24h): champion=100, canary=0, RequestMirror -> velura-scorer-shadow
+    # Stage 1 (Canary 10%): champion=90, canary=10
+    # Stage 2 (Canary 50%): champion=50, canary=50
+    # Stage 3 (Promoted):   champion=0, canary=100 (then canary becomes champion)
+    velura.io/canary-progression: "100/0 -> 90/10 -> 50/50 -> 0/100"
+    velura.io/rollback-sla-seconds: "60"
+spec:
+  parentRefs:
+    - name: velura-scorer-gateway
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /v1/models
+      filters:
+        - type: RequestMirror
+          requestMirror:
+            backendRef:
+              name: velura-scorer-shadow
+              port: 8080
+      backendRefs:
+        - name: velura-scorer-champion
+          port: 8080
+          weight: 100
+        - name: velura-scorer-canary
+          port: 8080
+          weight: 0

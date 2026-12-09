@@ -1,0 +1,385 @@
+{
+  "datasets": [
+    {
+      "name": "ds_model_health",
+      "displayName": "VELURA Model Statistical & Business Health",
+      "queryLines": [
+        "SELECT metric_date, model_id, channel, txn_count, fraud_count,\n",
+        "       fraud_loss_prevented_vnd, pr_auc, recall_at_1pct_fpr,\n",
+        "       ece, brier_score, max_feature_psi, p95_latency_ms,\n",
+        "       fallback_rate, dlq_rate, subgroup_max_recall_gap\n",
+        "FROM model_health_daily\n",
+        "ORDER BY metric_date ASC"
+      ],
+      "columns": [
+        {
+          "displayName": "Total Transactions",
+          "description": "Total scored transactions across channels",
+          "expression": "SUM(`txn_count`)"
+        },
+        {
+          "displayName": "Fraud Loss Prevented (VND)",
+          "description": "Cumulative VND fraud loss prevented by blocked/step-up authorizations",
+          "expression": "SUM(`fraud_loss_prevented_vnd`)"
+        },
+        {
+          "displayName": "Mean PR-AUC",
+          "description": "Average Precision-Recall AUC across portfolio M01-M06",
+          "expression": "AVG(`pr_auc`)"
+        },
+        {
+          "displayName": "Mean Calibration ECE",
+          "description": "Expected Calibration Error (MRM Gate <= 0.02)",
+          "expression": "AVG(`ece`)"
+        }
+      ]
+    },
+    {
+      "name": "ds_degradation_matrix",
+      "displayName": "VELURA 8-Group Model Degradation Matrix",
+      "queryLines": [
+        "SELECT detected_at_utc, model_id, degradation_group, severity,\n",
+        "       metric_name, metric_value, threshold_value, recommended_action\n",
+        "FROM model_degradation_events\n",
+        "WHERE degradation_group IN (\n",
+        "  'DATA_DRIFT_COVARIATE',\n",
+        "  'CONCEPT_DRIFT',\n",
+        "  'LABEL_DRIFT_PREVALENCE',\n",
+        "  'DATA_QUALITY_DLQ_PIPELINE',\n",
+        "  'TRAINING_SERVING_SKEW',\n",
+        "  'CALIBRATION_DRIFT',\n",
+        "  'LATENCY_INFRA_DEGRADATION',\n",
+        "  'SUBGROUP_FAIRNESS_REGRESSION'\n",
+        ")\n",
+        "ORDER BY detected_at_utc DESC"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "executive_health",
+      "displayName": "Executive Statistical & Degradation Health",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "header-executive",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# VELURA Banking MLOps — Statistical, Business & 8-Group Degradation Health\n",
+                "\n",
+                "Governed by Databricks Unity Catalog (`velura_<env>.ml`) & Lakehouse Monitoring across **M01–M06**. Tracks statistical discrimination (PR-AUC, Recall@1%FPR), probability calibration (ECE <= 0.02), VND fraud loss prevented, and the **8-group model degradation taxonomy** (`DATA_DRIFT_COVARIATE`, `CONCEPT_DRIFT`, `LABEL_DRIFT_PREVALENCE`, `DATA_QUALITY_DLQ_PIPELINE`, `TRAINING_SERVING_SKEW`, `CALIBRATION_DRIFT`, `LATENCY_INFRA_DEGRADATION`, `SUBGROUP_FAIRNESS_REGRESSION`)."
+              ]
+            }
+          },
+          "position": {"x": 0, "y": 0, "width": 12, "height": 2}
+        },
+        {
+          "widget": {
+            "name": "kpi-total-txns",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_model_health",
+                  "fields": [
+                    {"name": "measure(Total Transactions)", "expression": "MEASURE(`Total Transactions`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Total Transactions)",
+                  "displayName": "Total Transactions",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {"type": "max", "places": 2}
+                  }
+                }
+              },
+              "frame": {"title": "Total Scored Transactions", "showTitle": true}
+            }
+          },
+          "position": {"x": 0, "y": 2, "width": 3, "height": 3}
+        },
+        {
+          "widget": {
+            "name": "kpi-fraud-loss-prevented",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_model_health",
+                  "fields": [
+                    {"name": "measure(Fraud Loss Prevented (VND))", "expression": "MEASURE(`Fraud Loss Prevented (VND))`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Fraud Loss Prevented (VND))",
+                  "displayName": "Fraud Loss Prevented (VND)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {"type": "max", "places": 2}
+                  },
+                  "formatTemplate": "{{ @formatted }} VND"
+                }
+              },
+              "frame": {"title": "Fraud Loss Prevented (VND)", "showTitle": true}
+            }
+          },
+          "position": {"x": 3, "y": 2, "width": 3, "height": 3}
+        },
+        {
+          "widget": {
+            "name": "kpi-mean-pr-auc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_model_health",
+                  "fields": [
+                    {"name": "measure(Mean PR-AUC)", "expression": "MEASURE(`Mean PR-AUC`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Mean PR-AUC)",
+                  "displayName": "Mean PR-AUC",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {"type": "exact", "places": 4}
+                  }
+                }
+              },
+              "frame": {"title": "Portfolio Mean PR-AUC", "showTitle": true}
+            }
+          },
+          "position": {"x": 6, "y": 2, "width": 3, "height": 3}
+        },
+        {
+          "widget": {
+            "name": "kpi-mean-ece",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_model_health",
+                  "fields": [
+                    {"name": "measure(Mean Calibration ECE)", "expression": "MEASURE(`Mean Calibration ECE`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Mean Calibration ECE)",
+                  "displayName": "Mean Calibration ECE",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {"type": "exact", "places": 4}
+                  }
+                }
+              },
+              "frame": {"title": "Calibration ECE (Gate <= 0.02)", "showTitle": true}
+            }
+          },
+          "position": {"x": 9, "y": 2, "width": 3, "height": 3}
+        },
+        {
+          "widget": {
+            "name": "trend-pr-auc-by-model",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_model_health",
+                  "fields": [
+                    {"name": "metric_date", "expression": "`metric_date`"},
+                    {"name": "avg(pr_auc)", "expression": "AVG(`pr_auc`)"},
+                    {"name": "model_id", "expression": "`model_id`"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {"fieldName": "metric_date", "scale": {"type": "temporal"}},
+                "y": {"fieldName": "avg(pr_auc)", "scale": {"type": "quantitative", "domainMin": 0}},
+                "color": {"fieldName": "model_id", "scale": {"type": "categorical"}}
+              },
+              "frame": {"title": "PR-AUC Trend Across M01–M06", "showTitle": true}
+            }
+          },
+          "position": {"x": 0, "y": 5, "width": 6, "height": 6}
+        },
+        {
+          "widget": {
+            "name": "bar-degradation-taxonomy",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_degradation_matrix",
+                  "fields": [
+                    {"name": "degradation_group", "expression": "`degradation_group`"},
+                    {"name": "count(*)", "expression": "COUNT(`*`)"},
+                    {"name": "severity", "expression": "`severity`"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {"fieldName": "degradation_group", "scale": {"type": "categorical"}},
+                "y": {"fieldName": "count(*)", "scale": {"type": "quantitative"}},
+                "color": {
+                  "fieldName": "severity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {"value": "CRITICAL", "color": "#D93025"},
+                      {"value": "WARNING", "color": "#F9AB00"},
+                      {"value": "INFO", "color": "#1E8E3E"}
+                    ]
+                  }
+                }
+              },
+              "frame": {"title": "8-Group Model Degradation Taxonomy Counts", "showTitle": true}
+            }
+          },
+          "position": {"x": 6, "y": 5, "width": 6, "height": 6}
+        },
+        {
+          "widget": {
+            "name": "heatmap-model-degradation-matrix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_degradation_matrix",
+                  "fields": [
+                    {"name": "degradation_group", "expression": "`degradation_group`"},
+                    {"name": "model_id", "expression": "`model_id`"},
+                    {"name": "count(*)", "expression": "COUNT(`*`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {"fieldName": "degradation_group", "scale": {"type": "categorical"}},
+                "y": {"fieldName": "model_id", "scale": {"type": "categorical"}},
+                "color": {
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "custom-sequential",
+                      "colors": {"start": "#FEF3C7", "end": "#DC2626"}
+                    }
+                  }
+                },
+                "label": {"show": true}
+              },
+              "frame": {"title": "Model (M01–M06) × 8-Group Degradation Heatmap", "showTitle": true}
+            }
+          },
+          "position": {"x": 0, "y": 11, "width": 6, "height": 6}
+        },
+        {
+          "widget": {
+            "name": "table-degradation-details",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_degradation_matrix",
+                  "fields": [
+                    {"name": "detected_at_utc", "expression": "`detected_at_utc`"},
+                    {"name": "model_id", "expression": "`model_id`"},
+                    {"name": "degradation_group", "expression": "`degradation_group`"},
+                    {"name": "severity", "expression": "`severity`"},
+                    {"name": "metric_name", "expression": "`metric_name`"},
+                    {"name": "metric_value", "expression": "`metric_value`"},
+                    {"name": "recommended_action", "expression": "`recommended_action`"}
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {"fieldName": "detected_at_utc", "displayName": "Detected (UTC)"},
+                  {"fieldName": "model_id", "displayName": "Model"},
+                  {"fieldName": "degradation_group", "displayName": "Degradation Group"},
+                  {"fieldName": "severity", "displayName": "Severity"},
+                  {"fieldName": "metric_name", "displayName": "Metric"},
+                  {"fieldName": "metric_value", "displayName": "Value"},
+                  {"fieldName": "recommended_action", "displayName": "Recommended Action"}
+                ]
+              },
+              "frame": {"title": "8-Group Degradation Events & Remediation", "showTitle": true}
+            }
+          },
+          "position": {"x": 6, "y": 11, "width": 6, "height": 6}
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "LEFT",
+      "canvasBackgroundColor": {"light": "#F8FAFC", "dark": "#0F172A"},
+      "widgetBackgroundColor": {"light": "#FFFFFF", "dark": "#1E293B"},
+      "fontColor": {"light": "#0F172A", "dark": "#F8FAFC"},
+      "selectionColor": {"light": "#2563EB", "dark": "#3B82F6"},
+      "visualizationColors": [
+        "#2563EB",
+        "#0EA5E9",
+        "#10B981",
+        "#F59E0B",
+        "#EF4444",
+        "#8B5CF6",
+        "#EC4899",
+        "#14B8A6"
+      ]
+    }
+  }
+}

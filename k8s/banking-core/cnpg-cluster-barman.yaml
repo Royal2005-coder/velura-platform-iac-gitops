@@ -1,0 +1,63 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: velura-pg-core
+  namespace: banking-core
+  labels:
+    velura.io/component: banking-db
+spec:
+  instances: 3
+  imageName: ghcr.io/royal2005-coder/cnpg-postgres:16.4
+  primaryUpdateStrategy: unsupervised
+  storage:
+    size: 50Gi
+  walStorage:
+    size: 10Gi
+  monitoring:
+    enablePodMonitor: true
+  postgresql:
+    parameters:
+      max_connections: "200"
+      shared_buffers: "512MB"
+      archive_mode: "on"
+      wal_level: "replica"
+  bootstrap:
+    initdb:
+      database: velura_banking
+      owner: velura_core
+      secret:
+        name: banking-core-secrets
+  backup:
+    retentionPolicy: "30d"
+    barmanObjectStore:
+      destinationPath: "s3://velura-barman-pitr-wal/velura-pg-core"
+      # Uses aws-emulator-host Service+Endpoints bridge in local/emulator mode or AWS S3 in production
+      endpointURL: "https://aws-emulator-host.banking-core.svc.cluster.local:9297"
+      endpointCA:
+        name: banking-core-secrets
+        key: aws_emulator_ca_crt
+      s3Credentials:
+        accessKeyId:
+          name: banking-core-secrets
+          key: s3_access_key_id
+        secretAccessKey:
+          name: banking-core-secrets
+          key: s3_secret_access_key
+      wal:
+        compression: gzip
+        maxParallel: 4
+      data:
+        compression: gzip
+        jobs: 2
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: velura-pg-core-daily-pitr
+  namespace: banking-core
+spec:
+  schedule: "0 0 2 * * *"
+  backupOwnerReference: self
+  cluster:
+    name: velura-pg-core
+  method: barmanObjectStore

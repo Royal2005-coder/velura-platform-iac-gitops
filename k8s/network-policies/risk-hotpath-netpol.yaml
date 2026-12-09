@@ -1,0 +1,125 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: risk-hotpath-allow-matrix
+  namespace: risk-hotpath
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Internal risk-hotpath chain: Auth Gateway (8010) -> Scoring API (8000) -> KServe/ONNX (8080) & Feast Redis (6379) & Drift API (8002)
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8010
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 6379
+        - protocol: TCP
+          port: 8002
+    # Banking core -> Auth Gateway (8010)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: banking-core
+      ports:
+        - protocol: TCP
+          port: 8010
+    # Streaming data (Flink) -> Feast Redis Online Push (6379)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: streaming-data
+      ports:
+        - protocol: TCP
+          port: 6379
+    # AIOps Agents -> Read-only Drift API (8002) & Decision Audit (8010)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aiops-agents
+      ports:
+        - protocol: TCP
+          port: 8002
+        - protocol: TCP
+          port: 8010
+    # Traefik Gateway (kube-system) -> KServe/ONNX scorer pods (8080)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8080
+    # Observability scraping
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability-sec
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 8002
+        - protocol: TCP
+          port: 8010
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 9121
+  egress:
+    # Internal risk-hotpath chain
+    - to:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 8002
+        - protocol: TCP
+          port: 8010
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 6379
+    # Strimzi Kafka (fraud_predictions, decision_journal, dlq)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: streaming-data
+      ports:
+        - protocol: TCP
+          port: 9092
+    # Banking core CNPG Decision Journal/Outbox (5432) & Fineract (8080)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: banking-core
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 8080
+    # Observability: Alertmanager (9093), OTel (4317/4318), Vault (8200)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability-sec
+      ports:
+        - protocol: TCP
+          port: 9093
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+        - protocol: TCP
+          port: 8200

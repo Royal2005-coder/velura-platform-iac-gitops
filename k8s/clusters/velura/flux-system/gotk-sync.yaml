@@ -1,0 +1,149 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: velura-platform
+  namespace: flux-system
+spec:
+  interval: 1m0s
+  ref:
+    branch: main
+  url: https://github.com/Royal2005-coder/velura-platform-iac-gitops.git
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-namespaces
+  namespace: flux-system
+spec:
+  interval: 5m0s
+  path: ./k8s/namespaces
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-network-policies
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: velura-namespaces
+  interval: 5m0s
+  path: ./k8s/network-policies
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-observability-sec
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: velura-network-policies
+  interval: 5m0s
+  path: ./k8s/observability-sec
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-secrets
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: velura-observability-sec
+  interval: 5m0s
+  path: ./k8s/secrets
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-policies
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: velura-observability-sec
+  interval: 5m0s
+  path: ./k8s/policies
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-banking-core
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: velura-secrets
+    - name: velura-policies
+  interval: 2m0s
+  path: ./k8s/banking-core
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-streaming-data
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: velura-secrets
+    - name: velura-policies
+  interval: 2m0s
+  path: ./k8s/streaming-data
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-risk-hotpath
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: velura-secrets
+    - name: velura-policies
+    - name: velura-streaming-data
+  interval: 1m0s
+  path: ./k8s/risk-hotpath
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-aiops-agents
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: velura-secrets
+    - name: velura-policies
+    - name: velura-observability-sec
+  interval: 2m0s
+  path: ./k8s/aiops-agents
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform

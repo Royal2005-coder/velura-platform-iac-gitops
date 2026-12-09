@@ -1,0 +1,49 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: velura-canary-auto-rollback
+  namespace: risk-hotpath
+  labels:
+    velura.io/alert-target: rollback-webhook
+spec:
+  groups:
+    - name: velura.canary.slo
+      interval: 10s
+      rules:
+        - alert: VeluraCanaryErrorRateHigh
+          expr: |
+            sum(rate(http_requests_total{namespace="risk-hotpath",app="velura-scorer",track="canary",status=~"5.."}[1m]))
+            / clamp_min(sum(rate(http_requests_total{namespace="risk-hotpath",app="velura-scorer",track="canary"}[1m])), 1) > 0.01
+          for: 15s
+          labels:
+            severity: critical
+            velura_action: auto_rollback
+          annotations:
+            summary: "Canary error rate > 1% — trigger <60s GitOps rollback to 100/0"
+        - alert: VeluraCanaryLatencyHigh
+          expr: |
+            histogram_quantile(0.95, sum(rate(velura_auth_request_duration_seconds_bucket[1m])) by (le)) > 0.120
+          for: 15s
+          labels:
+            severity: critical
+            velura_action: auto_rollback
+          annotations:
+            summary: "Auth Gateway / Canary P95 latency > 120ms — trigger <60s GitOps rollback to 100/0"
+        - alert: VeluraCanaryFallbackRateHigh
+          expr: |
+            sum(rate(velura_auth_fallback_total[1m]))
+            / clamp_min(sum(rate(velura_auth_requests_total[1m])), 1) > 0.02
+          for: 15s
+          labels:
+            severity: critical
+            velura_action: auto_rollback
+          annotations:
+            summary: "Fallback rate > 2% — trigger <60s GitOps rollback to 100/0"
+        - alert: VeluraCanaryPsiDriftHigh
+          expr: velura_drift_psi_score{track="canary"} > 0.35
+          for: 30s
+          labels:
+            severity: critical
+            velura_action: auto_rollback
+          annotations:
+            summary: "Canary PSI > 0.35 — trigger <60s GitOps rollback to 100/0"

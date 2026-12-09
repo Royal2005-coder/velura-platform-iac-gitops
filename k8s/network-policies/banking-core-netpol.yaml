@@ -1,0 +1,102 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: banking-core-allow-matrix
+  namespace: banking-core
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Internal banking-core traffic (CNPG 5432, Fineract 8080, PaymentLab 8583, BFF 8081, Keycloak 8443, Webhook 8011)
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8081
+        - protocol: TCP
+          port: 8443
+        - protocol: TCP
+          port: 8583
+        - protocol: TCP
+          port: 8011
+    # Risk hotpath -> CNPG Decision Journal/Outbox (5432) & Fineract Ledger (8080)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: risk-hotpath
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 8080
+    # Observability scraping & eBPF/OTel
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability-sec
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8011
+        - protocol: TCP
+          port: 9187
+    # External ingress to Webhook Ingress (Lithic/Stripe via Tunnel) & Mobile BFF
+    - ports:
+        - protocol: TCP
+          port: 8011
+        - protocol: TCP
+          port: 8081
+  egress:
+    # Internal banking-core (CNPG 5432 & Fineract 8080)
+    - to:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8443
+        - protocol: TCP
+          port: 8583
+    # Authorization Gateway in risk-hotpath
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: risk-hotpath
+      ports:
+        - protocol: TCP
+          port: 8010
+    # Strimzi Kafka in streaming-data
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: streaming-data
+      ports:
+        - protocol: TCP
+          port: 9092
+    # OTel Collector & Vault in observability-sec
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability-sec
+      ports:
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+        - protocol: TCP
+          port: 8200
+    # External Barman PITR S3 (443) / aws-emulator (9297) & CF Tunnel / Tailscale
+    - ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 9297

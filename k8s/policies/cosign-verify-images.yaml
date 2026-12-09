@@ -1,0 +1,69 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: velura-verify-cosign-images
+spec:
+  validationFailureAction: Enforce
+  background: false
+  webhookTimeoutSeconds: 20
+  rules:
+    - name: restrict-registry
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+                - Pod/ephemeralcontainers
+              namespaces:
+                - banking-core
+                - risk-hotpath
+                - streaming-data
+                - aiops-agents
+              selector:
+                matchLabels:
+                  app.kubernetes.io/part-of: velura
+      validate:
+        failureAction: Enforce
+        message: "Workloads in VELURA namespaces must pull only from ghcr.io/royal2005-coder/*"
+        pattern:
+          spec:
+            =(containers):
+              - image: "ghcr.io/royal2005-coder/*"
+            =(initContainers):
+              - image: "ghcr.io/royal2005-coder/*"
+            =(ephemeralContainers):
+              - image: "ghcr.io/royal2005-coder/*"
+    - name: verify-cosign-signature
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+                - Pod/ephemeralcontainers
+              namespaces:
+                - banking-core
+                - risk-hotpath
+                - streaming-data
+                - aiops-agents
+              selector:
+                matchLabels:
+                  app.kubernetes.io/part-of: velura
+      verifyImages:
+        - imageReferences:
+            - "ghcr.io/royal2005-coder/*"
+          failureAction: Enforce
+          mutateDigest: true
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keys:
+                    publicKeys: |-
+                      -----BEGIN PUBLIC KEY-----
+                      MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpShHu4Jl0FMcgL+L2XAD3Wm29wUN
+                      IpVAFFLNNOpNEZ675FpsWIDoZaQf3O5otnlMShR3NWXDhw28bxrBaj6DaQ==
+                      -----END PUBLIC KEY-----
+                    rekor:
+                      ignoreTlog: true
+                    ctlog:
+                      ignoreSCT: true

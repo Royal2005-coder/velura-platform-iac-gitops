@@ -1,0 +1,47 @@
+bundle:
+  name: velura-lakehouse-mlops
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: "Unity Catalog catalog name (velura_dev, velura_stg, velura_prod)"
+    default: velura_dev
+  warehouse_id:
+    description: "Databricks SQL Warehouse ID"
+    default: "1a6fe4ef198d87c8"
+  runtime_engine:
+    description: "Compute runtime engine (STANDARD or PHOTON optional toggle)"
+    default: STANDARD
+  s3_lakehouse_bucket:
+    description: "S3 Lakehouse bucket name"
+    default: velura-prod-lakehouse
+
+targets:
+  velura_dev:
+    default: true
+    mode: development
+    variables:
+      catalog: velura_dev
+      warehouse_id: "1a6fe4ef198d87c8"
+      runtime_engine: STANDARD
+      s3_lakehouse_bucket: velura-prod-lakehouse
+
+  velura_stg:
+    mode: development
+    variables:
+      catalog: velura_stg
+      warehouse_id: "1a6fe4ef198d87c8"
+      runtime_engine: STANDARD
+      s3_lakehouse_bucket: velura-prod-lakehouse
+
+  velura_prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Velura/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: velura_prod
+      warehouse_id: "1a6fe4ef198d87c8"
+      runtime_engine: PHOTON
+      s3_lakehouse_bucket: velura-prod-lakehouse

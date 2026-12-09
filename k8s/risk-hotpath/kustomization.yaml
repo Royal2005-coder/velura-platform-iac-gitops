@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - scorer-deployments.yaml
+  - httproute-canary.yaml
+  - core-services.yaml
+  - alertmanager-rollback-rule.yaml
+  - servicemonitors.yaml

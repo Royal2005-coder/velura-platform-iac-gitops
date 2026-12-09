@@ -1,0 +1,48 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: flux-system
+  labels:
+    velura.io/plane: gitops-control
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: banking-core
+  labels:
+    velura.io/plane: banking-core
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: risk-hotpath
+  labels:
+    velura.io/plane: risk-hotpath
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: streaming-data
+  labels:
+    velura.io/plane: streaming-data
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aiops-agents
+  labels:
+    velura.io/plane: aiops-agents
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability-sec
+  labels:
+    velura.io/plane: observability-sec
+    # Coroot eBPF DaemonSet requires host/kernel eBPF tracefs privileges
+    pod-security.kubernetes.io/enforce: privileged

@@ -1,0 +1,148 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: observability-sec-allow-matrix
+  namespace: observability-sec
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Internal observability-sec (Prometheus 9090, Alertmanager 9093, Grafana 3000, Coroot 8080, OTel 4317/4318, Vault 8200, Kyverno 9443)
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 3000
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8200
+        - protocol: TCP
+          port: 9090
+        - protocol: TCP
+          port: 9093
+        - protocol: TCP
+          port: 9443
+    # Alertmanager ingress from risk-hotpath & flux-system
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: risk-hotpath
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: flux-system
+      ports:
+        - protocol: TCP
+          port: 9093
+    # Read-only Prometheus & Coroot queries from aiops-agents
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aiops-agents
+      ports:
+        - protocol: TCP
+          port: 9090
+        - protocol: TCP
+          port: 8080
+    # OTel ingestion & Vault secrets across all workload namespaces
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: banking-core
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: risk-hotpath
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: streaming-data
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aiops-agents
+      ports:
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+        - protocol: TCP
+          port: 8200
+  egress:
+    # Internal observability-sec
+    - to:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 3000
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8200
+        - protocol: TCP
+          port: 9090
+        - protocol: TCP
+          port: 9093
+    # Scrape /metrics & OTLP/eBPF across all 5 workload/gitops namespaces
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: banking-core
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: risk-hotpath
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: streaming-data
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aiops-agents
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: flux-system
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 8002
+        - protocol: TCP
+          port: 8010
+        - protocol: TCP
+          port: 8011
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 8081
+        - protocol: TCP
+          port: 8090
+        - protocol: TCP
+          port: 9090
+        - protocol: TCP
+          port: 9121
+        - protocol: TCP
+          port: 9187
+        - protocol: TCP
+          port: 9249
+        - protocol: TCP
+          port: 9404
+    # Alertmanager auto-rollback webhook -> promotion-bridge in aiops-agents (8095)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aiops-agents
+      ports:
+        - protocol: TCP
+          port: 8095
+    # Kubernetes API & external HTTPS webhooks (scoped; :8080 is strictly namespace-scoped above)
+    - ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6443

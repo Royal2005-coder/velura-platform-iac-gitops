@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - default-deny.yaml
+  - banking-core-netpol.yaml
+  - risk-hotpath-netpol.yaml
+  - streaming-data-netpol.yaml
+  - aiops-agents-netpol.yaml
+  - observability-sec-netpol.yaml
