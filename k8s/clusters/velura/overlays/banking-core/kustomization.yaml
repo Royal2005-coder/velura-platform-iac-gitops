@@ -1,0 +1,75 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Live overlay for the shared 3-node HA K3s cluster `velura` (see docs/K3S-LIVE-ROLLOUT.md).
+resources:
+  - ../../../../banking-core
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: source.toolkit.fluxcd.io/v1
+      kind: HelmRepository
+      metadata:
+        name: cnpg
+        namespace: flux-system
+  - patch: |-
+      $patch: delete
+      apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      metadata:
+        name: cloudnative-pg
+        namespace: banking-core
+  - patch: |-
+      $patch: delete
+      apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      metadata:
+        name: velura-pg-core
+        namespace: banking-core
+  - patch: |-
+      $patch: delete
+      apiVersion: postgresql.cnpg.io/v1
+      kind: ScheduledBackup
+      metadata:
+        name: velura-pg-core-daily-pitr
+        namespace: banking-core
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+      - op: add
+        path: /spec/template/spec/affinity
+        value:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values:
+                        - kubernet1-optiplex-tower-plus-7020
+  - target:
+      kind: Deployment
+      name: apache-fineract
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 0
+  - target:
+      kind: Deployment
+      name: keycloak
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 0
+  - target:
+      kind: Endpoints
+      name: aws-emulator-host
+    patch: |-
+      - op: replace
+        path: /subsets/0/addresses/0/ip
+        value: 100.88.131.77
+      - op: add
+        path: /metadata/annotations/velura.io~1live-note
+        value: "kubernet1 node Tailscale IP (RTX 4060 workstation). Nothing listens on this port until the host service is started."

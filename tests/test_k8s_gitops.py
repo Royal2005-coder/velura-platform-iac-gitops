@@ -78,7 +78,8 @@ def test_exactly_six_canonical_namespaces_and_no_heavy_batch() -> None:
         for _, doc in docs
         if doc.get("kind") == "Namespace"
     }
-    assert ns_kinds == EXPECTED_NAMESPACES
+    # flux-system pre-exists on the shared cluster and must never be (re)declared by this repo
+    assert ns_kinds == NON_FLUX_NAMESPACES
 
     for path, doc in docs:
         ns = doc.get("metadata", {}).get("namespace")

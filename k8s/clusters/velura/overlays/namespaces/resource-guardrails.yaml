@@ -1,0 +1,105 @@
+# Memory guardrails so VELURA workloads can never starve pre-existing tenants (16 GiB nodes).
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: velura-default-limits
+  namespace: banking-core
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 256Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 128Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: velura-memory-quota
+  namespace: banking-core
+spec:
+  hard:
+    limits.memory: 3Gi
+    requests.memory: 1536Mi
+    pods: "20"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: velura-default-limits
+  namespace: risk-hotpath
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 256Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 128Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: velura-memory-quota
+  namespace: risk-hotpath
+spec:
+  hard:
+    limits.memory: 4Gi
+    requests.memory: 2Gi
+    pods: "20"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: velura-default-limits
+  namespace: streaming-data
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 256Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 128Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: velura-memory-quota
+  namespace: streaming-data
+spec:
+  hard:
+    limits.memory: 2Gi
+    requests.memory: 1Gi
+    pods: "20"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: velura-default-limits
+  namespace: aiops-agents
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 256Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 128Mi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: velura-memory-quota
+  namespace: aiops-agents
+spec:
+  hard:
+    limits.memory: 1536Mi
+    requests.memory: 768Mi
+    pods: "20"

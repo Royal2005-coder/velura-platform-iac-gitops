@@ -1,0 +1,33 @@
+# helm upgrade --install kyverno kyverno/kyverno -n observability-sec --version 3.3.4 -f helm-values/kyverno-values.yaml
+# Resource webhooks are scoped to the 4 VELURA workload namespaces only, so no pre-existing tenant is affected.
+config:
+  excludeKyvernoNamespace: true
+  webhooks:
+    namespaceSelector:
+      matchExpressions:
+        - key: velura.io/plane
+          operator: In
+          values: [banking-core, risk-hotpath, streaming-data, aiops-agents]
+admissionController:
+  replicas: 1
+  container:
+    securityContext:
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {cpu: 500m, memory: 384Mi}
+  initContainer:
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {cpu: 200m, memory: 128Mi}
+backgroundController:
+  enabled: true
+  replicas: 1
+  resources:
+    requests: {cpu: 30m, memory: 64Mi}
+    limits: {cpu: 250m, memory: 192Mi}
+cleanupController:
+  enabled: false
+reportsController:
+  enabled: false

@@ -1,0 +1,16 @@
+# kube-apiserver -> ESO webhook (10250) & Kyverno admission (9443) in observability-sec.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: observability-sec-allow-apiserver-webhooks
+  namespace: observability-sec
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 9443
+        - protocol: TCP
+          port: 10250

@@ -1,0 +1,33 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Live overlay for the shared 3-node HA K3s cluster `velura` (see docs/K3S-LIVE-ROLLOUT.md).
+resources:
+  - ../../../../aiops-agents
+patches:
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+      - op: add
+        path: /spec/template/spec/affinity
+        value:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values:
+                        - kubernet1-optiplex-tower-plus-7020
+  - target:
+      kind: Endpoints
+      name: rtx4060-llm-host
+    patch: |-
+      - op: replace
+        path: /subsets/0/addresses/0/ip
+        value: 100.88.131.77
+      - op: add
+        path: /metadata/annotations/velura.io~1live-note
+        value: "kubernet1 node Tailscale IP (RTX 4060 workstation). Nothing listens on this port until the host service is started."

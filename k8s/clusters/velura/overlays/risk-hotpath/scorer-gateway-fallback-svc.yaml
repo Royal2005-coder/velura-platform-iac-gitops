@@ -1,0 +1,19 @@
+# The cluster has no Gateway API controller (no Traefik/Envoy). Until one is installed, this
+# ClusterIP Service gives scoring-api a stable SCORER_ENDPOINT_URL routed 100% to the champion track.
+# HTTPRoute weights/mirroring (httproute-canary.yaml) take effect once a `traefik` GatewayClass exists.
+apiVersion: v1
+kind: Service
+metadata:
+  name: velura-scorer-gateway
+  namespace: risk-hotpath
+  labels:
+    app: velura-scorer
+    track: gateway-fallback
+spec:
+  selector:
+    app: velura-scorer
+    track: champion
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
