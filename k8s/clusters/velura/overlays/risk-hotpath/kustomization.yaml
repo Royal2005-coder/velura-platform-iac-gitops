@@ -22,3 +22,47 @@ patches:
                       operator: In
                       values:
                         - kubernet1-optiplex-tower-plus-7020
+      - op: add
+        path: /spec/template/spec/dnsConfig
+        value:
+          options:
+            - name: ndots
+              value: "2"
+  - target:
+      kind: Deployment
+      name: scoring-api
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/0
+        value:
+          name: SCORER_ENDPOINT_URL
+          value: http://velura-scorer-gateway.risk-hotpath.svc.cluster.local.:8080/v1/models/velura_m01_card_fraud_xgb:predict
+      - op: add
+        path: /spec/template/spec/containers/0/readinessProbe
+        value:
+          httpGet:
+            path: /readyz
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          failureThreshold: 3
+      - op: add
+        path: /spec/template/spec/containers/0/livenessProbe
+        value:
+          httpGet:
+            path: /healthz
+            port: 8000
+          initialDelaySeconds: 10
+          periodSeconds: 20
+  - target:
+      kind: Deployment
+      labelSelector: app=velura-scorer
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/readinessProbe
+        value:
+          httpGet:
+            path: /v1/models/velura_m01_card_fraud_xgb
+            port: 8080
+          initialDelaySeconds: 3
+          periodSeconds: 10

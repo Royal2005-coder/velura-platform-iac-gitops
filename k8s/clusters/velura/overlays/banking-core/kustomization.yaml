@@ -49,6 +49,12 @@ patches:
                       operator: In
                       values:
                         - kubernet1-optiplex-tower-plus-7020
+      - op: add
+        path: /spec/template/spec/dnsConfig
+        value:
+          options:
+            - name: ndots
+              value: "2"
   - target:
       kind: Deployment
       name: apache-fineract
