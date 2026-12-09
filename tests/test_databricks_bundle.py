@@ -83,11 +83,20 @@ def test_databricks_bundle_validate_all_targets(target: str) -> None:
     try:
         env["DATABRICKS_HOST"] = f"http://127.0.0.1:{srv.server_port}"
         env["DATABRICKS_TOKEN"] = "dapi-velura-local-ci"
+        env["DATABRICKS_CONFIG_FILE"] = os.devnull
         env["NO_PROXY"] = "127.0.0.1,localhost"
         env["no_proxy"] = "127.0.0.1,localhost"
-        # Ensure OAuth vars if present do not conflict with PAT
-        env.pop("DATABRICKS_CLIENT_ID", None)
-        env.pop("DATABRICKS_CLIENT_SECRET", None)
+        # Isolate local mock server from host profiles and proxy env vars
+        for var in (
+            "DATABRICKS_CONFIG_PROFILE",
+            "DATABRICKS_CLIENT_ID",
+            "DATABRICKS_CLIENT_SECRET",
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "http_proxy",
+            "https_proxy",
+        ):
+            env.pop(var, None)
 
         proc = subprocess.run(
             [db_cli, "bundle", "validate", "-t", target],
