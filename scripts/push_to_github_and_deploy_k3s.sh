@@ -44,7 +44,8 @@ fi
 echo "=== 3. Logging Docker into ghcr.io for ${GH_ORG_LOWER} ==="
 gh auth token | docker login ghcr.io -u "$GH_OWNER" --password-stdin
 
-echo "=== 4. Next step: build/mirror/sign images and sync Flux CD safely ==="
-echo "  GH_ORG=${GH_ORG_LOWER} ${WORKSPACE_ROOT}/velura-platform-iac-gitops/scripts/build_and_sign_images.sh"
-echo "  kubectl apply -k ${WORKSPACE_ROOT}/velura-platform-iac-gitops/k8s/namespaces"
-echo "  kubectl apply -f ${WORKSPACE_ROOT}/velura-platform-iac-gitops/k8s/clusters/velura/flux-system/gotk-sync.yaml"
+echo "=== 4. Next steps ==="
+echo "  Custom images: built/scanned/signed by GitHub Actions on push to main (core + modelops repos)."
+echo "  Upstream mirrors: gh workflow run mirror-upstream-images.yml -R ${GH_OWNER}/velura-platform-iac-gitops"
+echo "  Offline fallback: GH_ORG=${GH_ORG_LOWER} ${WORKSPACE_ROOT}/velura-platform-iac-gitops/scripts/build_and_sign_images.sh [custom|mirror]"
+echo "  K3s rollout is owned by the cluster operator: see docs/K3S-LIVE-ROLLOUT.md (never 'flux bootstrap' over flux-system)."

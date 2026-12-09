@@ -49,7 +49,8 @@ push_and_digest() {
 sign_digest() {
   local digest_ref="$1"
   echo "[velura] Signing ${digest_ref} with Cosign (offline key, no tlog)..."
-  cosign sign --key "$COSIGN_KEY" --tlog-upload=false --yes "$digest_ref"
+  # cosign v3: legacy .sig format (Kyverno keys attestor compatible), offline key, no Rekor upload.
+  cosign sign --key "$COSIGN_KEY" --use-signing-config=false --new-bundle-format=false --tlog-upload=false --yes "$digest_ref"
 }
 
 build_scan_sign() {
@@ -97,7 +98,8 @@ fi
 if [[ "$MODE" == "all" || "$MODE" == "mirror" ]]; then
   # Upstream banking/infra images mirrored into ghcr.io/<org>/* (Kyverno restrict-registry + verifyImages).
   mirror_and_sign "ghcr.io/cloudnative-pg/postgresql:16.4" "cnpg-postgres" "16.4"
-  mirror_and_sign "apache/fineract:1.9.0" "fineract-ledger" "$TAG"
+  # apache/fineract publishes no semver tags on Docker Hub; pin the multi-arch index digest of :latest (2026-12-08).
+  mirror_and_sign "apache/fineract@sha256:315aef34ce46e3cb61272be17f497723da2004a9d071fc0bcc2d5b2e9f611a04" "fineract-ledger" "$TAG"
   mirror_and_sign "quay.io/keycloak/keycloak:25.0.0" "keycloak" "25.0.0"
   mirror_and_sign "redis:7.2.5-alpine" "feast-redis" "7.2.5"
   mirror_and_sign "confluentinc/cp-schema-registry:7.7.0" "schema-registry" "7.7.0"

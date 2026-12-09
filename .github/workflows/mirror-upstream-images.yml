@@ -1,0 +1,116 @@
+name: VELURA Upstream Image Mirror — Pin, Label, Push to GHCR & Cosign-Sign
+
+# Mirrors the upstream banking/infra images referenced by k8s/ into ghcr.io/royal2005-coder/* so that
+# Kyverno `restrict-registry` + `verifyImages` admit them. Publishing via GITHUB_TOKEN from this public repo
+# makes the GHCR packages public and linked to this repository (anonymous pulls work for K3s nodes).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mirror-upstream-images.yml"
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE_NS: ghcr.io/royal2005-coder
+  TRIVY_VERSION: "0.77.0"
+  TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: cnpg-postgres
+            tag: "16.4"
+            upstream: ghcr.io/cloudnative-pg/postgresql:16.4
+          # apache/fineract publishes no semver tags on Docker Hub: pin the :latest index digest (2026-12-08).
+          - name: fineract-ledger
+            tag: "1.0.0"
+            upstream: docker.io/apache/fineract@sha256:315aef34ce46e3cb61272be17f497723da2004a9d071fc0bcc2d5b2e9f611a04
+          - name: keycloak
+            tag: "25.0.0"
+            upstream: quay.io/keycloak/keycloak:25.0.0
+          - name: feast-redis
+            tag: "7.2.5"
+            upstream: docker.io/library/redis:7.2.5-alpine
+          - name: schema-registry
+            tag: "7.7.0"
+            upstream: docker.io/confluentinc/cp-schema-registry:7.7.0
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate pinned mirror Dockerfile
+        run: |
+          mkdir -p mirror
+          printf 'FROM %s\n' "${{ matrix.upstream }}" > mirror/Dockerfile
+          cat mirror/Dockerfile
+      - name: Push ${{ matrix.name }}:${{ matrix.tag }} (linux/amd64, OCI source label)
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: mirror
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: |
+            ${{ env.IMAGE_NS }}/${{ matrix.name }}:${{ matrix.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.base.name=${{ matrix.upstream }}
+            org.opencontainers.image.title=${{ matrix.name }}
+      - name: Install pinned Trivy CLI (SHA-256 verified)
+        run: |
+          asset="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSL --retry 5 -o "/tmp/${asset}" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${asset}"
+          echo "${TRIVY_SHA256}  /tmp/${asset}" | sha256sum -c -
+          tar -xzf "/tmp/${asset}" -C /usr/local/bin trivy
+      - name: Trivy report (upstream vendor image — report-only, tracked for vendor upgrade)
+        run: |
+          trivy image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 0 --no-progress --timeout 15m \
+            --format table "${IMAGE_NS}/${{ matrix.name }}@${{ steps.push.outputs.digest }}" | tail -n 60
+      - name: Record digest
+        run: echo "${IMAGE_NS}/${{ matrix.name }}@${{ steps.push.outputs.digest }}" | tee "digest-${{ matrix.name }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.name }}
+          path: digest-${{ matrix.name }}.txt
+
+  # Signing isolated from pull/push/scan job so the key never shares a job with third-party image content.
+  cosign-sign:
+    needs: mirror
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          merge-multiple: true
+      - uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: "v2.6.6"
+      - name: Sign all mirrored digests (offline key, no Rekor upload)
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          if [ -z "${COSIGN_PRIVATE_KEY}" ]; then echo "::error::COSIGN_PRIVATE_KEY secret is not configured"; exit 1; fi
+          for f in digest-*.txt; do
+            ref="$(cat "$f")"
+            echo "Signing ${ref}"
+            cosign sign --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --yes "${ref}"
+          done
