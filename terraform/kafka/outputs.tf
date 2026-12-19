@@ -1,4 +1,11 @@
 output "topics" {
   description = "Provisioned Kafka topics"
-  value       = { for k, t in kafka_topic.velura : k => { partitions = t.partitions, replication_factor = t.replication_factor } }
+  value = {
+    for k, t in kubernetes_manifest.kafka_topic : k => {
+      resource    = "${t.manifest.metadata.namespace}/${t.manifest.metadata.name}"
+      partitions  = t.manifest.spec.partitions
+      replicas    = t.manifest.spec.replicas
+      retentionMs = t.manifest.spec.config["retention.ms"]
+    }
+  }
 }

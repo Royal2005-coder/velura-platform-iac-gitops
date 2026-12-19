@@ -1,7 +1,19 @@
-variable "bootstrap_servers" {
-  description = "Kafka bootstrap servers (local port-forward to velura-kafka-kafka-bootstrap:9092)"
-  type        = list(string)
-  default     = ["127.0.0.1:19092"]
+variable "kubeconfig_path" {
+  description = "Path to the kubeconfig used to manage KafkaTopic resources"
+  type        = string
+  default     = "~/.kube/config"
+}
+
+variable "namespace" {
+  description = "Namespace of the Strimzi Kafka cluster"
+  type        = string
+  default     = "streaming-data"
+}
+
+variable "kafka_cluster" {
+  description = "Strimzi Kafka cluster name (strimzi.io/cluster label)"
+  type        = string
+  default     = "velura-kafka"
 }
 
 variable "replication_factor" {

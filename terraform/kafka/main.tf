@@ -43,19 +43,31 @@ locals {
   }
 }
 
-resource "kafka_topic" "velura" {
+resource "kubernetes_manifest" "kafka_topic" {
   for_each = local.topics
 
-  name               = each.key
-  partitions         = each.value.partitions
-  replication_factor = var.replication_factor
-
-  config = {
-    "retention.ms"        = each.value.retention
-    "cleanup.policy"      = each.value.cleanup
-    "min.insync.replicas" = "2"
-    "segment.bytes"       = "268435456"
-    "compression.type"    = "producer"
-    "env"                 = var.environment
+  manifest = {
+    apiVersion = "kafka.strimzi.io/v1beta2"
+    kind       = "KafkaTopic"
+    metadata = {
+      name      = replace(each.key, ".", "-")
+      namespace = var.namespace
+      labels = {
+        "strimzi.io/cluster"    = var.kafka_cluster
+        "velura.io/environment" = var.environment
+      }
+    }
+    spec = {
+      topicName  = each.key
+      partitions = each.value.partitions
+      replicas   = var.replication_factor
+      config = {
+        "retention.ms"        = each.value.retention
+        "cleanup.policy"      = each.value.cleanup
+        "min.insync.replicas" = "2"
+        "segment.bytes"       = "268435456"
+        "compression.type"    = "producer"
+      }
+    }
   }
 }

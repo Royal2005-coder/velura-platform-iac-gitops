@@ -1,22 +1,22 @@
 # This file is maintained automatically by "terraform init".
 # Manual edits may be lost in future updates.
 
-provider "registry.terraform.io/mongey/kafka" {
-  version     = "0.13.2"
-  constraints = ">= 0.7.0"
+provider "registry.terraform.io/hashicorp/kubernetes" {
+  version     = "2.38.0"
+  constraints = "~> 2.33"
   hashes = [
-    "h1:rAofVc5/77XfDC1k73S7NdvYCiuKQmiWAfAfzulra7w=",
-    "zh:2c2888a86b2adcc17f676c605b30ee7067f033a14a88612e70b4a12b59878c61",
-    "zh:2cb9f3872c47e4ebb7d50051722084108a3e73ec0c9cbc2d2c39c96b6eb659e1",
-    "zh:2f4fe5ffea4d91ea27676f652ae4f4dc379deacceec5c6d2fe06c356ef551e26",
-    "zh:37651731ff96a5d04090dd5e8e316f607e09910c87fb08880343eb668bc2cf1d",
-    "zh:52040c853d398690168eb3e27b23f5f0fd7ab6ca019a80c9c16a6a3de2930254",
-    "zh:633e8f3417e913ffaffe67f5ab259a393d22bd789a0fcfe72df6ae1a2abf2fbb",
-    "zh:6e7eb97ef3899df8924518fd2feb8e790a85950fadaa13a8c252556916b1f34d",
-    "zh:86bb41b7e3c52c0e8e90d0d45177b81b59368c905ec5b7310f65532fe5e0b3b2",
-    "zh:9f5db0181066646f119b70a0e37c411033c0a3c28cf0bd35c588e52775183626",
-    "zh:ca45e7e59f259a916ab2533877e9beca07a438fb9bef4c0ec46aedf41b688c5b",
-    "zh:d81bd792e1ee31c35b888be61d752d3e5011138a17f921537772c58523380a8b",
-    "zh:f74acd3685bf546bd94f3a6b8502f2ab0d8a9c68077c178242fee18c19693eeb",
+    "h1:5CkveFo5ynsLdzKk+Kv+r7+U9rMrNjfZPT3a0N/fhgE=",
+    "zh:0af928d776eb269b192dc0ea0f8a3f0f5ec117224cd644bdacdc682300f84ba0",
+    "zh:1be998e67206f7cfc4ffe77c01a09ac91ce725de0abaec9030b22c0a832af44f",
+    "zh:326803fe5946023687d603f6f1bab24de7af3d426b01d20e51d4e6fbe4e7ec1b",
+    "zh:4a99ec8d91193af961de1abb1f824be73df07489301d62e6141a656b3ebfff12",
+    "zh:5136e51765d6a0b9e4dbcc3b38821e9736bd2136cf15e9aac11668f22db117d2",
+    "zh:63fab47349852d7802fb032e4f2b6a101ee1ce34b62557a9ad0f0f0f5b6ecfdc",
+    "zh:924fb0257e2d03e03e2bfe9c7b99aa73c195b1f19412ca09960001bee3c50d15",
+    "zh:b63a0be5e233f8f6727c56bed3b61eb9456ca7a8bb29539fba0837f1badf1396",
+    "zh:d39861aa21077f1bc899bc53e7233262e530ba8a3a2d737449b100daeb303e4d",
+    "zh:de0805e10ebe4c83ce3b728a67f6b0f9d18be32b25146aa89116634df5145ad4",
+    "zh:f569b65999264a9416862bca5cd2a6177d94ccb0424f3a4ef424428912b9cb3c",
+    "zh:faf23e45f0090eef8ba28a8aac7ec5d4fdf11a36c40a8d286304567d71c1e7db",
   ]
 }
