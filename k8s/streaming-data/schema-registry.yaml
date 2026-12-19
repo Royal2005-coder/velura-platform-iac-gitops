@@ -17,6 +17,9 @@ spec:
         app: schema-registry
         app.kubernetes.io/part-of: velura
     spec:
+      # The Service name would inject SCHEMA_REGISTRY_PORT=tcp://... and the
+      # Confluent entrypoint exits when that deprecated variable is set.
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
