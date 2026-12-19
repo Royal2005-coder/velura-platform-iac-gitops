@@ -1,0 +1,66 @@
+# Lean DataHub v1.10.0 application chart (GMS + frontend-react), no actions/AI/cron.
+global:
+  datahub_analytics_enabled: false
+  datahub:
+    ai:
+      enabled: false
+      mcpServer:
+        enabled: false
+  datahub_standalone_consumers_enabled: false
+  elasticsearch:
+    host: opensearch-cluster-master
+    port: "9200"
+    useSSL: "false"
+    insecure: "true"
+  kafka:
+    bootstrap:
+      server: prerequisites-kafka:9092
+  sql:
+    datasource:
+      host: "prerequisites-mysql:3306"
+      hostForMysqlClient: "prerequisites-mysql"
+      port: "3306"
+      url: "jdbc:mysql://prerequisites-mysql:3306/datahub?verifyServerCertificate=false&useSSL=false&useUnicode=yes&characterEncoding=UTF-8"
+      driver: "com.mysql.cj.jdbc.Driver"
+      database: "datahub"
+      username: "root"
+      password:
+        secretRef: mysql-secrets
+        secretKey: mysql-root-password
+datahub-gms:
+  enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1400Mi
+  service:
+    type: ClusterIP
+datahub-frontend:
+  enabled: true
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      cpu: 500m
+      memory: 900Mi
+  service:
+    type: ClusterIP
+acryl-datahub-actions:
+  enabled: false
+datahub-ingestion-cron:
+  enabled: false
+datahub-ai-service:
+  enabled: false
+datahubSystemUpdate:
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: 500m
+      memory: 1200Mi

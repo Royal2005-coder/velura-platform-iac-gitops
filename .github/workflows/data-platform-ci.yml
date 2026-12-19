@@ -1,0 +1,53 @@
+name: data-platform-ci
+
+on:
+  push:
+    paths:
+      - 'k8s/data-platform/**'
+      - 'k8s/clusters/velura/overlays/data-platform/**'
+      - 'k8s/streaming-data/**'
+      - 'k8s/clusters/velura/overlays/streaming-data/**'
+      - 'k8s/network-policies/streaming-data-netpol.yaml'
+      - 'helm-values/datahub/**'
+      - 'terraform/kafka/**'
+      - '.github/workflows/data-platform-ci.yml'
+  pull_request:
+    paths:
+      - 'k8s/data-platform/**'
+      - 'k8s/clusters/velura/overlays/data-platform/**'
+      - 'k8s/streaming-data/**'
+      - 'k8s/clusters/velura/overlays/streaming-data/**'
+      - 'helm-values/datahub/**'
+      - 'terraform/kafka/**'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kustomize, kubeconform, terraform
+        run: |
+          set -euo pipefail
+          curl -sSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.5.0/kustomize_v5.5.0_linux_amd64.tar.gz" | sudo tar -xz -C /usr/local/bin kustomize
+          curl -sSL "https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz" | sudo tar -xz -C /usr/local/bin kubeconform
+          curl -sSL "https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip" -o /tmp/tf.zip
+          sudo unzip -q /tmp/tf.zip -d /usr/local/bin
+
+      - name: Build data-platform overlay
+        run: kustomize build k8s/clusters/velura/overlays/data-platform > /tmp/data-platform.yaml
+
+      - name: Build streaming-data overlay
+        run: kustomize build k8s/clusters/velura/overlays/streaming-data > /tmp/streaming-data.yaml
+
+      - name: Validate Kubernetes manifests
+        run: |
+          kubeconform -strict -ignore-missing-schemas -summary /tmp/data-platform.yaml
+          kubeconform -strict -ignore-missing-schemas -summary /tmp/streaming-data.yaml
+
+      - name: Validate Terraform (Kafka topics)
+        run: |
+          terraform fmt -check -recursive terraform/kafka
+          cd terraform/kafka
+          terraform init -input=false -backend=false
+          terraform validate

@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - helmrepository.yaml
+  - prerequisites-helmrelease.yaml
+  - datahub-helmrelease.yaml
+configMapGenerator:
+  - name: datahub-prerequisites-values
+    namespace: datahub
+    files:
+      - prerequisites-values.yaml=prerequisites-values.yaml
+  - name: datahub-values
+    namespace: datahub
+    files:
+      - datahub-values.yaml=datahub-values.yaml
+generatorOptions:
+  disableNameSuffixHash: true

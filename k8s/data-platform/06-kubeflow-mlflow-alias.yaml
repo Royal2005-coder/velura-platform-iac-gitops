@@ -1,0 +1,11 @@
+# Alias so KFP component pods in namespace kubeflow can use the upstream
+# default tracking URI http://mlflow:5000 without cross-namespace edits.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mlflow
+  namespace: kubeflow
+  labels: {app: mlflow-alias, app.kubernetes.io/part-of: velura-data-platform}
+spec:
+  type: ExternalName
+  externalName: mlflow.data-platform.svc.cluster.local

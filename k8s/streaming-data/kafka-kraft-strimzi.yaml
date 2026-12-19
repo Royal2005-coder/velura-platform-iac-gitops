@@ -25,7 +25,15 @@ spec:
   values:
     watchNamespaces:
       - streaming-data
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
 ---
+# 3 combined controller+broker nodes (KRaft), replication factor 3, min.insync.replicas 2.
 apiVersion: kafka.strimzi.io/v1beta2
 kind: KafkaNodePool
 metadata:
@@ -34,13 +42,33 @@ metadata:
   labels:
     strimzi.io/cluster: velura-kafka
 spec:
-  replicas: 1
+  replicas: 3
   roles:
     - controller
     - broker
   storage:
     type: persistent-claim
-    size: 20Gi
+    size: 10Gi
+    deleteClaim: false
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  jvmOptions:
+    -Xms: 384m
+    -Xmx: 512m
+  template:
+    pod:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              strimzi.io/cluster: velura-kafka
 ---
 apiVersion: kafka.strimzi.io/v1beta2
 kind: Kafka
@@ -59,11 +87,33 @@ spec:
         type: internal
         tls: false
     config:
-      offsets.topic.replication.factor: 1
-      transaction.state.log.replication.factor: 1
-      transaction.state.log.min.isr: 1
-      default.replication.factor: 1
-      min.insync.replicas: 1
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      default.replication.factor: 3
+      min.insync.replicas: 2
+      auto.create.topics.enable: false
+      num.partitions: 6
+      log.retention.hours: 168
+      unclean.leader.election.enable: false
+      compression.type: producer
+  entityOperator:
+    topicOperator:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: 250m
+          memory: 384Mi
+    userOperator:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: 250m
+          memory: 384Mi
 ---
 apiVersion: apps/v1
 kind: Deployment

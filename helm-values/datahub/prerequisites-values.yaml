@@ -1,0 +1,71 @@
+# Lean single-node DataHub prerequisites for the Velura K3s cluster.
+opensearch:
+  enabled: true
+  singleNode: true
+  replicas: 1
+  serviceMonitor:
+    enabled: false
+  opensearchJavaOpts: "-Xms512m -Xmx768m"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 768Mi
+    limits:
+      cpu: 1000m
+      memory: 1400Mi
+  persistence:
+    enabled: true
+    size: 8Gi
+  config:
+    opensearch.yml: |
+      plugins:
+        security:
+          disabled: true
+  extraEnvs:
+    - name: DISABLE_INSTALL_DEMO_CONFIG
+      value: "true"
+elasticsearch:
+  enabled: false
+opensearch3:
+  enabled: false
+neo4j:
+  enabled: false
+mysql:
+  enabled: true
+  auth:
+    existingSecret: mysql-secrets
+  primary:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 640Mi
+    persistence:
+      enabled: true
+      size: 5Gi
+postgresql:
+  enabled: false
+kafka:
+  enabled: true
+  controller:
+    replicaCount: 1
+    controllerOnly: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 384Mi
+      limits:
+        cpu: 500m
+        memory: 896Mi
+    extraConfig: |
+      default.replication.factor=1
+      offsets.topic.replication.factor=1
+      transaction.state.log.replication.factor=1
+  broker:
+    replicaCount: 0
+  kraft:
+    enabled: true
+  zookeeper:
+    enabled: false

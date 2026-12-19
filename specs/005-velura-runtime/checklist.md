@@ -1,0 +1,12 @@
+- [x] T01 Supply authorized Vault values: 6/6 ExternalSecrets Ready=True; all four ESO-backed namespaces have Running pods.
+- [x] T02 promotion-bridge env factory: 1/1, HTTP 200, zero restarts on replacement.
+- [x] T03 Five rollouts available; auth-gateway recovered via T01.
+- [x] T04 Isolated bankops-seaweed, unsigned requests 403.
+- [x] T05 bankops-delta, 846 files byte verified.
+- [x] T06 Reopened 16 Delta tables; idempotent repeat, 120275 unique transaction IDs and 357 positives.
+- [x] T07 Standard InferenceService card-fraud, private service, 450 predictions identical. Hourly parity at :11.
+- [ ] T08 KFP standalone v2.5.0 control plane Running in kubeflow namespace (15/15) and UI https://kubeflow.royalai.dev behind Keycloak SSO; 7-step API execution still gated on 6Gi training step headroom.
+- [x] T09 DataHub v1.10.0 Running in datahub namespace (GMS, frontend-react, OpenSearch 2.19.5, KRaft Kafka, MySQL); UI https://datahub.royalai.dev behind Keycloak SSO.
+- [ ] T10 AWS dev pending SCP authorization and dev profile.
+- [x] T11a Private dashboard and Quick Tunnel per operator scope, HTTP 200, private path 404, POST 501.
+- [x] T11b Dedicated velura-bankops tunnel at https://bankops.royalai.dev; private routes 404; shared ingress unchanged.

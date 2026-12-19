@@ -1,0 +1,12 @@
+- [x] T01 Supply authorized Vault values: 6/6 ExternalSecrets Ready=True. Seeded 9 KV paths (banking-core/webhooks, banking-core/cnpg, risk-hotpath/redis, risk-hotpath/journal, aws/barman-pitr, aws/outbox-shipper, aws/evidence-readonly, aiops-agents/llm-shared, aiops-agents/langfuse). Local-only secrets generated (webhook HMAC, CNPG bootstrap password, redis password, Langfuse keys); real in-cluster values wired (LiteLLM master key + commerce-text model, local aws-emulator credentials + CA). webhook-ingress, auth-gateway, agentgateway, langfuse-bridge now Running 1/1; unsigned webhook returns HTTP 401.
+- [x] T02 promotion-bridge env factory: 1/1, HTTP 200, zero restarts on replacement.
+- [x] T03 Five rollouts available; auth-gateway recovered after T01.
+- [x] T04 Isolated bankops-seaweed, unsigned requests 403.
+- [x] T05 bankops-delta, 846 files byte verified.
+- [x] T06 Reopened 16 Delta tables; idempotent repeat, 120275 unique transaction IDs and 357 positives.
+- [x] T07 Standard InferenceService card-fraud, private service, 450 predictions identical. Hourly parity at :11.
+- [ ] T08 KFP standalone v2.5.0 deployed in namespace kubeflow (15/15 pods Running: api-server, UI, cache-server/deployer, mysql, minio, metadata-grpc/envoy/writer, workflow-controller, persistenceagent, scheduledworkflow, viewer-crd, visualizationserver). API /apis/v1beta1/healthz OK; sample pipelines loaded; UI https://kubeflow.royalai.dev behind Keycloak SSO. 7-step Velura pipeline API execution still gated: 6Gi training step does not fit after data-platform (AI1 ~2.9GiB / kubernet1 ~3.8GiB actual headroom).
+- [x] T09 DataHub v1.10.0 deployed in namespace datahub: GMS (1/1, /config OK), frontend-react (1/1, :9002 HTTP 200), single-node OpenSearch 2.19.5, KRaft Kafka 3.6.1 (bitnamilegacy), MySQL 8.0.40 (bitnamilegacy). Lean values in helm-values/datahub/. UI https://datahub.royalai.dev behind Keycloak SSO via oauth2-proxy. See specs/005-velura-runtime/data-platform.md.
+- [ ] T10 AWS dev pending SCP authorization and dev profile.
+- [x] T11a Private dashboard and Quick Tunnel per operator scope, HTTP 200, private path 404, POST 501.
+- [x] T11b Dedicated velura-bankops tunnel at https://bankops.royalai.dev. Dashboard and metrics match the origin; private routes return 404. Shared ingress unchanged.

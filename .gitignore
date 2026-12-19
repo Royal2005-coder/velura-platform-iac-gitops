@@ -13,3 +13,8 @@ terraform/*.tfplan
 .env
 .env.*
 sboms/
+
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan

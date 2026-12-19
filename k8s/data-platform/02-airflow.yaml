@@ -1,0 +1,213 @@
+# Secret `airflow-secrets` is NOT stored in git (repo is public). It is created
+# imperatively in the cluster with keys: postgres-password, admin-password,
+# webserver-secret-key. See specs/005-velura-runtime/data-platform.md.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: airflow-postgres-data
+  namespace: data-platform
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airflow-postgres
+  namespace: data-platform
+  labels: {app: airflow-postgres, app.kubernetes.io/part-of: velura-data-platform}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: airflow-postgres}
+  template:
+    metadata:
+      labels: {app: airflow-postgres}
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020
+      containers:
+        - name: postgres
+          image: postgres:16-bookworm
+          securityContext:
+            appArmorProfile: {type: Unconfined}
+          env:
+            - {name: POSTGRES_DB, value: airflow}
+            - {name: POSTGRES_USER, value: airflow}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: airflow-secrets, key: postgres-password}}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports: [{name: pg, containerPort: 5432}]
+          readinessProbe:
+            exec: {command: [pg_isready, -U, airflow, -d, airflow]}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: airflow-postgres-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airflow-postgres
+  namespace: data-platform
+spec:
+  selector: {app: airflow-postgres}
+  ports: [{name: pg, port: 5432, targetPort: 5432}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: airflow-logs
+  namespace: data-platform
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 3Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: airflow-dags
+  namespace: data-platform
+data:
+  velura_bankops_health.py: |
+    """Hourly BankOps dashboard freshness check."""
+    import json
+    import urllib.request
+    from datetime import datetime
+
+    from airflow import DAG
+    from airflow.operators.python import PythonOperator
+
+    def check_bankops():
+        req = urllib.request.Request(
+            "https://bankops.royalai.dev/metrics.json",
+            headers={"User-Agent": "velura-airflow/1.0", "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.load(resp)
+        missing = [k for k in ("replay", "batch", "stream", "feast", "bridge", "shadow") if k not in data]
+        if missing:
+            raise ValueError(f"missing metrics: {missing}")
+        if data["replay"].get("total", 0) <= 0:
+            raise ValueError("replay total is zero")
+        return {"replay_total": data["replay"]["total"], "shadow_candidate": data["shadow"].get("candidate")}
+
+    with DAG(
+        dag_id="velura_bankops_health",
+        description="Verify BankOps public aggregate metrics hourly",
+        schedule="0 * * * *",
+        start_date=datetime(2026, 12, 1),
+        catchup=False,
+        max_active_runs=1,
+        tags=["velura", "bankops"],
+    ) as dag:
+        PythonOperator(task_id="check_dashboard_metrics", python_callable=check_bankops)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airflow
+  namespace: data-platform
+  labels: {app: airflow, app.kubernetes.io/part-of: velura-data-platform}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: airflow}
+  template:
+    metadata:
+      labels: {app: airflow}
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020
+      securityContext:
+        runAsUser: 50000
+        runAsGroup: 50000
+        fsGroup: 50000
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: fix-perms
+          image: busybox:1.36
+          command: [sh, -c, "mkdir -p /opt/airflow/logs && chown -R 50000:50000 /opt/airflow/logs"]
+          securityContext: {runAsUser: 0}
+          volumeMounts:
+            - {name: logs, mountPath: /opt/airflow/logs}
+      containers:
+        - name: airflow
+          image: apache/airflow:2.10.5
+          command: [bash, -c]
+          args:
+            - |
+              set -e
+              airflow db migrate
+              airflow users create --username admin --password "$AIRFLOW_ADMIN_PASSWORD" --firstname Velura --lastname Admin --role Admin --email admin@royalai.dev 2>/dev/null || true
+              airflow users reset-password --username admin --password "$AIRFLOW_ADMIN_PASSWORD" 2>/dev/null || true
+              airflow webserver --port 8080 &
+              exec airflow scheduler
+          env:
+            - {name: AIRFLOW_HOME, value: /tmp/airflow}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+            - {name: AIRFLOW_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: airflow-secrets, key: admin-password}}}
+            - {name: AIRFLOW__CORE__EXECUTOR, value: LocalExecutor}
+            - {name: AIRFLOW__CORE__LOAD_EXAMPLES, value: "False"}
+            - {name: AIRFLOW__CORE__DAGS_FOLDER, value: /opt/airflow/dags}
+            - {name: AIRFLOW__LOGGING__BASE_LOG_FOLDER, value: /opt/airflow/logs}
+            - {name: AIRFLOW__WEBSERVER__BASE_URL, value: https://airflow.royalai.dev}
+            - {name: AIRFLOW__WEBSERVER__WORKERS, value: "1"}
+            - {name: AIRFLOW__CORE__PARALLELISM, value: "2"}
+            - {name: AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG, value: "2"}
+            - {name: AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG, value: "1"}
+            - {name: AIRFLOW__SCHEDULER__PARSING_PROCESSES, value: "1"}
+            - {name: AIRFLOW__WEBSERVER__WORKER_REFRESH_BATCH_SIZE, value: "5"}
+            - {name: AIRFLOW__WEBSERVER__MIN_FILE_PROCESS_INTERVAL, value: "60"}
+            - {name: AIRFLOW__WEBSERVER__SECRET_KEY, valueFrom: {secretKeyRef: {name: airflow-secrets, key: webserver-secret-key}}}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: airflow-secrets, key: postgres-password}}
+            - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+              value: postgresql+psycopg2://airflow:$(POSTGRES_PASSWORD)@airflow-postgres.data-platform.svc.cluster.local:5432/airflow
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 10
+            initialDelaySeconds: 20
+            failureThreshold: 12
+          livenessProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 30
+            initialDelaySeconds: 60
+            failureThreshold: 6
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {cpu: "1", memory: 1280Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: dags, mountPath: /opt/airflow/dags/velura_bankops_health.py, subPath: velura_bankops_health.py, readOnly: true}
+            - {name: logs, mountPath: /opt/airflow/logs}
+      volumes:
+        - name: dags
+          configMap: {name: airflow-dags}
+        - name: logs
+          persistentVolumeClaim: {claimName: airflow-logs}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airflow
+  namespace: data-platform
+spec:
+  selector: {app: airflow}
+  ports: [{name: http, port: 8080, targetPort: 8080}]

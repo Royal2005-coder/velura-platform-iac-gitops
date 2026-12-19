@@ -1,0 +1,795 @@
+# Keycloak SSO gate (oauth2-proxy) for the data-platform and b2b-leads UIs
+# exposed on royalai.dev through the shared cloudflared tunnel.
+# Client: Keycloak realm velura, clientId oauth2-proxy (redirect https://*.royalai.dev/oauth2/callback).
+# Secret data-platform/oauth2-proxy-platform-credentials is provisioned out-of-band
+# (client-secret from Keycloak, cookie-secret = 32 hex chars).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: platform-auth-proxies
+  namespace: data-platform
+  labels:
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  podSelector:
+    matchExpressions:
+    - key: app
+      operator: In
+      values:
+      - oauth2-proxy-airflow
+      - oauth2-proxy-mlflow
+      - oauth2-proxy-kubeflow
+      - oauth2-proxy-clay
+      - oauth2-proxy-career
+      - oauth2-proxy-leads-grafana
+      - oauth2-proxy-datahub
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: networking
+      podSelector:
+        matchLabels:
+          app: cloudflared
+    - podSelector:
+        matchLabels:
+          app: cloudflared-dataplatform
+    ports:
+    - port: 4180
+      protocol: TCP
+  egress:
+  - ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+  - ports:
+    - port: 8080
+      protocol: TCP
+    - port: 5000
+      protocol: TCP
+    to:
+    - podSelector: {}
+  - ports:
+    - port: 3000
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kubeflow
+      podSelector:
+        matchLabels:
+          app: ml-pipeline-ui
+  - ports:
+    - port: 8000
+      protocol: TCP
+    - port: 8010
+      protocol: TCP
+    - port: 3000
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: b2b-leads
+  - ports:
+    - port: 9002
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: datahub
+  - ports:
+    - port: 443
+      protocol: TCP
+    to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.0.0/16
+        - 127.0.0.0/8
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-airflow
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-airflow
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-airflow
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-airflow
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.8.1@sha256:d62e2d81c6f5048f652f67c302083be1272c181b971fad80e5a30ebe2b8b75d8
+        args:
+        - --provider=keycloak-oidc
+        - --client-id=oauth2-proxy
+        - --oidc-issuer-url=https://auth.royalai.dev/realms/velura
+        - --http-address=0.0.0.0:4180
+        - --upstream=http://airflow.data-platform.svc.cluster.local:8080
+        - --redirect-url=https://airflow.royalai.dev/oauth2/callback
+        - --cookie-secure=true
+        - --cookie-samesite=lax
+        - --cookie-expire=24h
+        - --email-domain=*
+        - --allowed-role=developer
+        - --pass-basic-auth=false
+        - --pass-access-token=false
+        - --reverse-proxy=true
+        - --skip-provider-button=true
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: client-secret
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: cookie-secret
+        ports:
+        - containerPort: 4180
+          name: http
+          protocol: TCP
+        livenessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 96Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-airflow
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-airflow
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  selector:
+    app: oauth2-proxy-airflow
+  ports:
+  - name: http
+    port: 4180
+    targetPort: 4180
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-mlflow
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-mlflow
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-mlflow
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-mlflow
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.8.1@sha256:d62e2d81c6f5048f652f67c302083be1272c181b971fad80e5a30ebe2b8b75d8
+        args:
+        - --provider=keycloak-oidc
+        - --client-id=oauth2-proxy
+        - --oidc-issuer-url=https://auth.royalai.dev/realms/velura
+        - --http-address=0.0.0.0:4180
+        - --upstream=http://mlflow.data-platform.svc.cluster.local:5000
+        - --redirect-url=https://mlflow.royalai.dev/oauth2/callback
+        - --cookie-secure=true
+        - --cookie-samesite=lax
+        - --cookie-expire=24h
+        - --email-domain=*
+        - --allowed-role=developer
+        - --pass-basic-auth=false
+        - --pass-access-token=false
+        - --reverse-proxy=true
+        - --skip-provider-button=true
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: client-secret
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: cookie-secret
+        ports:
+        - containerPort: 4180
+          name: http
+          protocol: TCP
+        livenessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 96Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-mlflow
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-mlflow
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  selector:
+    app: oauth2-proxy-mlflow
+  ports:
+  - name: http
+    port: 4180
+    targetPort: 4180
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-kubeflow
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-kubeflow
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-kubeflow
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-kubeflow
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.8.1@sha256:d62e2d81c6f5048f652f67c302083be1272c181b971fad80e5a30ebe2b8b75d8
+        args:
+        - --provider=keycloak-oidc
+        - --client-id=oauth2-proxy
+        - --oidc-issuer-url=https://auth.royalai.dev/realms/velura
+        - --http-address=0.0.0.0:4180
+        - --upstream=http://ml-pipeline-ui.kubeflow.svc.cluster.local:80
+        - --redirect-url=https://kubeflow.royalai.dev/oauth2/callback
+        - --cookie-secure=true
+        - --cookie-samesite=lax
+        - --cookie-expire=24h
+        - --email-domain=*
+        - --allowed-role=developer
+        - --pass-basic-auth=false
+        - --pass-access-token=false
+        - --reverse-proxy=true
+        - --skip-provider-button=true
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: client-secret
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: cookie-secret
+        ports:
+        - containerPort: 4180
+          name: http
+          protocol: TCP
+        livenessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 96Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-kubeflow
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-kubeflow
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  selector:
+    app: oauth2-proxy-kubeflow
+  ports:
+  - name: http
+    port: 4180
+    targetPort: 4180
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-clay
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-clay
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-clay
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-clay
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.8.1@sha256:d62e2d81c6f5048f652f67c302083be1272c181b971fad80e5a30ebe2b8b75d8
+        args:
+        - --provider=keycloak-oidc
+        - --client-id=oauth2-proxy
+        - --oidc-issuer-url=https://auth.royalai.dev/realms/velura
+        - --http-address=0.0.0.0:4180
+        - --upstream=http://velura-clay.b2b-leads.svc.cluster.local:8000
+        - --redirect-url=https://clay.royalai.dev/oauth2/callback
+        - --cookie-secure=true
+        - --cookie-samesite=lax
+        - --cookie-expire=24h
+        - --email-domain=*
+        - --allowed-role=developer
+        - --pass-basic-auth=false
+        - --pass-access-token=false
+        - --reverse-proxy=true
+        - --skip-provider-button=true
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: client-secret
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: cookie-secret
+        ports:
+        - containerPort: 4180
+          name: http
+          protocol: TCP
+        livenessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 96Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-clay
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-clay
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  selector:
+    app: oauth2-proxy-clay
+  ports:
+  - name: http
+    port: 4180
+    targetPort: 4180
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-career
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-career
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-career
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-career
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.8.1@sha256:d62e2d81c6f5048f652f67c302083be1272c181b971fad80e5a30ebe2b8b75d8
+        args:
+        - --provider=keycloak-oidc
+        - --client-id=oauth2-proxy
+        - --oidc-issuer-url=https://auth.royalai.dev/realms/velura
+        - --http-address=0.0.0.0:4180
+        - --upstream=http://velura-career-hub.b2b-leads.svc.cluster.local:8010
+        - --redirect-url=https://career.royalai.dev/oauth2/callback
+        - --cookie-secure=true
+        - --cookie-samesite=lax
+        - --cookie-expire=24h
+        - --email-domain=*
+        - --allowed-role=developer
+        - --pass-basic-auth=false
+        - --pass-access-token=false
+        - --reverse-proxy=true
+        - --skip-provider-button=true
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: client-secret
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: cookie-secret
+        ports:
+        - containerPort: 4180
+          name: http
+          protocol: TCP
+        livenessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 96Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-career
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-career
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  selector:
+    app: oauth2-proxy-career
+  ports:
+  - name: http
+    port: 4180
+    targetPort: 4180
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-leads-grafana
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-leads-grafana
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-leads-grafana
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-leads-grafana
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.8.1@sha256:d62e2d81c6f5048f652f67c302083be1272c181b971fad80e5a30ebe2b8b75d8
+        args:
+        - --provider=keycloak-oidc
+        - --client-id=oauth2-proxy
+        - --oidc-issuer-url=https://auth.royalai.dev/realms/velura
+        - --http-address=0.0.0.0:4180
+        - --upstream=http://velura-b2b-grafana.b2b-leads.svc.cluster.local:3000
+        - --redirect-url=https://leads-grafana.royalai.dev/oauth2/callback
+        - --cookie-secure=true
+        - --cookie-samesite=lax
+        - --cookie-expire=24h
+        - --email-domain=*
+        - --allowed-role=developer
+        - --pass-basic-auth=false
+        - --pass-access-token=false
+        - --reverse-proxy=true
+        - --skip-provider-button=true
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: client-secret
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: cookie-secret
+        ports:
+        - containerPort: 4180
+          name: http
+          protocol: TCP
+        livenessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 96Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-leads-grafana
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-leads-grafana
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  selector:
+    app: oauth2-proxy-leads-grafana
+  ports:
+  - name: http
+    port: 4180
+    targetPort: 4180
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-datahub
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-datahub
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-datahub
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-datahub
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: oauth2-proxy
+        image: quay.io/oauth2-proxy/oauth2-proxy:v7.8.1@sha256:d62e2d81c6f5048f652f67c302083be1272c181b971fad80e5a30ebe2b8b75d8
+        args:
+        - --provider=keycloak-oidc
+        - --client-id=oauth2-proxy
+        - --oidc-issuer-url=https://auth.royalai.dev/realms/velura
+        - --http-address=0.0.0.0:4180
+        - --upstream=http://datahub-datahub-frontend.datahub.svc.cluster.local:9002
+        - --redirect-url=https://datahub.royalai.dev/oauth2/callback
+        - --cookie-secure=true
+        - --cookie-samesite=lax
+        - --cookie-expire=24h
+        - --email-domain=*
+        - --allowed-role=developer
+        - --pass-basic-auth=false
+        - --pass-access-token=false
+        - --reverse-proxy=true
+        - --skip-provider-button=true
+        env:
+        - name: OAUTH2_PROXY_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: client-secret
+        - name: OAUTH2_PROXY_COOKIE_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: oauth2-proxy-platform-credentials
+              key: cookie-secret
+        ports:
+        - containerPort: 4180
+          name: http
+          protocol: TCP
+        livenessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /ping
+            port: 4180
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 96Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-datahub
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-datahub
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  selector:
+    app: oauth2-proxy-datahub
+  ports:
+  - name: http
+    port: 4180
+    targetPort: 4180

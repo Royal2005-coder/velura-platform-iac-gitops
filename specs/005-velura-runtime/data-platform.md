@@ -1,0 +1,175 @@
+# Velura Data Platform runbook (Airflow, MLflow, Kubeflow Pipelines, DataHub)
+
+Status as of 2026-12-19. All public UIs are served through a dedicated
+Cloudflare tunnel and gated by Keycloak SSO (oauth2-proxy).
+
+## Public endpoints (all HTTPS, all SSO-gated)
+
+| Host | Upstream | Notes |
+|---|---|---|
+| https://airflow.royalai.dev | airflow.data-platform:8080 | Airflow 2.10.5 LocalExecutor; admin login also active |
+| https://mlflow.royalai.dev | mlflow.data-platform:5000 | MLflow v2.19.0, sqlite backend + 5Gi PVC |
+| https://kubeflow.royalai.dev | ml-pipeline-ui.kubeflow:80 | Kubeflow Pipelines standalone 2.5.0 |
+| https://datahub.royalai.dev | datahub-datahub-frontend.datahub:9002 | DataHub v1.10.0 GMS + frontend-react |
+| https://clay.royalai.dev | velura-clay.b2b-leads:8000 | B2B enrichment UI |
+| https://career.royalai.dev | velura-career-hub.b2b-leads:8010 | Career hub UI |
+| https://leads-grafana.royalai.dev | velura-b2b-grafana.b2b-leads:3000 | B2B Grafana |
+| https://bankops.royalai.dev | host systemd tunnel (bankops-tunnel.service) | unchanged, public read-only dashboard |
+
+## SSO architecture
+
+- Keycloak realm `velura`, issuer https://auth.royalai.dev/realms/velura.
+- Client `oauth2-proxy` (confidential, standard flow). Explicit redirect URIs
+  `https://<host>/oauth2/callback` are registered for all 7 hosts above.
+  Wildcard `https://*.royalai.dev/oauth2/callback` does NOT work in Keycloak
+  (wildcards are only valid at the end of the URI), so add each new host explicitly.
+- oauth2-proxy v7.8.1 instances run in namespace `data-platform` as
+  `oauth2-proxy-<app>` (one per host, 20m/32Mi requests). Args include
+  `--allowed-role=developer` (both realm users `admin` and `developer` have it).
+- NetworkPolicy `data-platform/platform-auth-proxies` allows ingress from
+  cloudflared pods (networking + data-platform) on 4180 and egress to the
+  upstream namespaces plus internet:443 for OIDC.
+- Secrets (provisioned out-of-band, not in git):
+  - `data-platform/oauth2-proxy-platform-credentials` keys `client-secret`
+    (from Keycloak client `oauth2-proxy`), `cookie-secret` (32 hex chars -
+    oauth2-proxy requires a raw 16/24/32-byte string, NOT base64).
+  - `data-platform/cloudflared-dataplatform-token` key `token`.
+  - `datahub/mysql-secrets` keys `mysql-root-password`, `mysql-password`,
+    `mysql-replication-password`.
+  - `data-platform/airflow-secrets` (postgres/admin password, webserver secret key).
+
+## Tunnel and DNS
+
+- Dedicated tunnel `velura-dataplatform`, id `871a4282-9f18-4bfe-87dc-7db40c683ab1`,
+  `config_src=cloudflare` (remote-managed ingress updated through the Cloudflare API:
+  PUT /accounts/<acct>/cfd_tunnel/<id>/configurations).
+- Connector: Deployment `data-platform/cloudflared-dataplatform` (1 replica,
+  `cloudflare/cloudflared:2026.10.0`, `TUNNEL_TOKEN` from the secret above).
+- DNS: proxied CNAMEs `<host>.royalai.dev -> 871a4282-....cfargotunnel.com`.
+- IMPORTANT: the shared `k3s-velura` tunnel secret
+  `networking/cloudflare-tunnel-config` is Flux-managed from the
+  Velura-Angular repo and reconciles every 2 min. Do not add routes there;
+  use a dedicated tunnel or the Velura-Angular source repo.
+- Additive NetworkPolicy `networking/tunnel-origins-dataplatform`
+  (k8s/data-platform/03-tunnel-egress.yaml) allows the shared tunnel to reach
+  data-platform/kubeflow/b2b-leads; harmless and kept for future shared routes.
+
+## Manifests and Helm values (in this repo)
+
+- `k8s/data-platform/00-namespace.yaml` - namespace data-platform
+- `k8s/data-platform/01-mlflow.yaml` - PVC + Deployment + Service
+- `k8s/data-platform/02-airflow.yaml` - Secret, Postgres, PVCs, DAG ConfigMap,
+  Airflow Deployment/Service. DAG file is mounted with `subPath` (mounting the
+  whole ConfigMap directory makes Airflow's DAG walker loop on `..data`).
+- `k8s/data-platform/03-tunnel-egress.yaml` - additive NetworkPolicy in networking
+- `k8s/data-platform/04-oauth2-proxy.yaml` - 7 oauth2-proxy Deployments/Services + policy
+- `k8s/data-platform/05-cloudflared-tunnel.yaml` - connector Deployment
+- `helm-values/datahub/prerequisites-values.yaml` - OpenSearch 2.19.5 single-node,
+  KRaft Kafka 3.6.1, MySQL 8.0.40 (bitnamilegacy images)
+- `helm-values/datahub/datahub-values.yaml` - GMS + frontend only (no actions/AI/cron),
+  standalone consumers disabled, lean resources, system-update job 512Mi/1.2Gi
+
+Install commands:
+```
+helm repo add datahub https://helm.datahubproject.io/ && helm repo update datahub
+helm upgrade --install prerequisites datahub/datahub-prerequisites -n datahub -f helm-values/datahub/prerequisites-values.yaml
+helm upgrade --install datahub datahub/datahub -n datahub -f helm-values/datahub/datahub-values.yaml
+```
+
+## Kubeflow Pipelines (namespace kubeflow)
+
+Installed from upstream kustomize v2.5.0:
+```
+kubectl apply -k "github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=2.5.0"
+kubectl apply -k "github.com/kubeflow/pipelines/manifests/kustomize/env/platform-agnostic?ref=2.5.0"
+```
+Local patches required:
+- deploy/minio image -> `bitnamilegacy/minio:2025.7.23-debian-12-r5`, env
+  `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD` from secret `mlpipeline-minio-artifact`
+  (keys accesskey/secretkey), `MINIO_DEFAULT_BUCKETS=mlpipeline`.
+- cluster-scoped CRDs must be applied before workflow-controller starts.
+- 15/15 pods Running; API health at http://ml-pipeline.kubeflow:8888/apis/v1beta1/healthz.
+
+## Airflow DAG
+
+`velura_bankops_health` (hourly) fetches https://bankops.royalai.dev/metrics.json
+with User-Agent `velura-airflow/1.0` (Cloudflare blocks python-urllib default UA
+with HTTP 403), verifies replay/batch/stream/feast/bridge/shadow keys and
+replay.total > 0. Tested: replay_total=378.
+
+## Capacity notes
+
+- Nodes after DataHub: AI1 ~80% memory used, kubernet1 ~72%, AWS ~65%.
+- Paused to make room (state in `~/.local/state/velura-platform/paused-workloads.json`):
+  `ai-staging/ai-worker` (replicas 0, Flux Kustomization `velura-ai-worker` suspended)
+  and `video-studio/comfyui` (replicas 0). Restore only after freeing equivalent RAM:
+  `flux resume kustomization velura-ai-worker -n flux-system` and
+  `kubectl -n video-studio scale deploy/comfyui --replicas=1`.
+- b2b-leads optimizations applied: searxng 2->1 replica; gmaps-scraper memory
+  request 128Mi limit 512Mi.
+
+## Health checks
+
+```
+kubectl get pods -n data-platform -o wide
+kubectl get pods -n kubeflow -o wide
+kubectl get pods -n datahub -o wide
+curl -s https://auth.royalai.dev/realms/velura/.well-known/openid-configuration | head -c 120
+curl -sI https://mlflow.royalai.dev/ | grep -i location   # 302 -> auth.royalai.dev
+```
+
+
+## Optimization and KFP execution verification (2026-12-19)
+
+Memory tuning applied to fit the whole stack on the two K3s machines:
+
+- MLflow: added `--workers=1` (gunicorn default was 4) and lowered resources to
+  requests 100m/192Mi, limits 500m/640Mi. RSS 562Mi -> 262Mi.
+- Airflow: `AIRFLOW__WEBSERVER__WORKERS=1` (default 4 gunicorn workers) plus
+  `AIRFLOW__CORE__PARALLELISM=2`, `AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG=2`,
+  `AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG=1`,
+  `AIRFLOW__SCHEDULER__PARSING_PROCESSES=1`. Resources now requests 250m/384Mi,
+  limits 1/1280Mi. Previously OOMKilled (exit 137) at the 1536Mi limit with RSS
+  ~1491Mi; now RSS ~902Mi and stable. Also fixed the admin user bootstrap:
+  `--password "$AIRFLOW_ADMIN_PASSWORD"` (was an expanded empty string) and
+  `airflow users reset-password` on every start.
+
+KFP execution check: created ExternalName Service `mlflow` in namespace
+`kubeflow` (`k8s/data-platform/06-kubeflow-mlflow-alias.yaml`) pointing to
+`mlflow.data-platform.svc.cluster.local`. Submitted a real pipeline through the
+KFP API (`kfp==2.14.6` client via `kubectl port-forward svc/ml-pipeline 18888:8888`):
+pipeline `velura-platform-probe`, experiment `velura-platform`, run
+`46e85786-871b-41ec-909b-20ab0c85edd9` -> SUCCEEDED. The step pod ran in
+`kubeflow` with image `python:3.12-slim`, resolved `http://mlflow:5000/health`
+through the alias (`OK`), and its workflow pods completed cleanly.
+
+The upstream 7-step `train_fraud_model` pipeline is still not runnable here for
+two concrete reasons (not memory any more):
+1. Its image `ghcr.io/cvinhnguyen/fraud-ml-train:7d98a161de54e34230b429293e6a4315e0c8ed3f`
+   is private: anonymous manifest -> 401, and the host `~/.docker/config.json`
+   token -> 403; the image is not cached on any node. To enable, either push it
+   to GHCR with a PAT that has `read:packages`, or build it from
+   `card-fraud-platform/ml/Dockerfile` (base `fraud/ml:0.1`) and load into
+   containerd.
+2. It expects in-cluster endpoints/secrets in namespace `kubeflow`:
+   `lakehouse-s3:8333` (SeaweedFS S3), `ml-db:5432` (Feast registry), `redis`
+   with `REDIS_PASSWORD`, and secrets `s3-credentials` (access_key/secret_key)
+   plus `feast-credentials` (ml_db_password/redis_password), plus Spark
+   executor RBAC for ServiceAccount `pipeline-runner`.
+The equivalent Velura training already runs on the cluster through the
+`velura-sim` namespace (`train20-*` Jobs driven by the host `velura-training`
+timer) and `velura-phase@feast`; the KFP control plane is verified ready for the
+pipeline once the image and those aliases/secrets are provided.
+
+SSO notes confirmed during E2E login: Keycloak client `oauth2-proxy` needs the
+`oidc-audience-mapper` (`included.custom.audience=oauth2-proxy`, access token
+claim) or oauth2-proxy rejects `aud: account`; NetworkPolicy
+`data-platform/platform-auth-proxies` must allow UDP/TCP 53 egress to kube-dns
+for the token exchange.
+
+Capacity snapshot after tuning (`kubectl top nodes`): AI1 10964Mi / 80%,
+kubernet1 9279Mi / 70%, AWS 1187Mi / 62%; ~8GiB actual memory headroom across
+the ~29GiB allocatable of the two Optiplex hosts plus AWS. Requests: AI1 63%,
+kubernet1 ~69% (limits are deliberately overcommitted; actual RSS is what
+matters). Paused workloads remain `ai-staging/ai-worker` and
+`video-studio/comfyui`.

@@ -1,0 +1,55 @@
+# Dedicated Cloudflare tunnel "velura-dataplatform" (id 871a4282-9f18-4bfe-87dc-7db40c683ab1).
+# Remote-managed ingress (Cloudflare API): 6 hostnames -> oauth2-proxy-*:4180.
+# Token secret data-platform/cloudflared-dataplatform-token is provisioned out-of-band.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared-dataplatform
+  namespace: data-platform
+  labels:
+    app: cloudflared-dataplatform
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cloudflared-dataplatform
+  template:
+    metadata:
+      labels:
+        app: cloudflared-dataplatform
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: cloudflared
+        image: cloudflare/cloudflared:2026.10.0@sha256:9b49eed8f62806d5d45ddf59ecefb5710429598ea6d3fcccd2af938f621b2b07
+        args:
+        - tunnel
+        - --no-autoupdate
+        - --protocol
+        - http2
+        - run
+        env:
+        - name: TUNNEL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: cloudflared-dataplatform-token
+              key: token
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            cpu: 150m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault

@@ -14,6 +14,10 @@ spec:
         - podSelector: {}
       ports:
         - protocol: TCP
+          port: 9090
+        - protocol: TCP
+          port: 9091
+        - protocol: TCP
           port: 9092
         - protocol: TCP
           port: 9093
@@ -54,6 +58,10 @@ spec:
     - to:
         - podSelector: {}
       ports:
+        - protocol: TCP
+          port: 9090
+        - protocol: TCP
+          port: 9091
         - protocol: TCP
           port: 9092
         - protocol: TCP

@@ -1,16 +1,12 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-# Live overlay for the shared 3-node HA K3s cluster `velura` (see docs/K3S-LIVE-ROLLOUT.md).
+# Live overlay for the shared K3s cluster `velura` (see docs/K3S-LIVE-ROLLOUT.md).
+# Production Kafka (Strimzi 0.43.0, 3 KRaft brokers) is enabled; the Flink
+# Kubernetes operator is not needed on the live cluster (the streaming phase runs
+# Flink SQL client in-pod), so it stays removed here.
 resources:
   - ../../../../streaming-data
 patches:
-  - patch: |-
-      $patch: delete
-      apiVersion: source.toolkit.fluxcd.io/v1
-      kind: HelmRepository
-      metadata:
-        name: strimzi
-        namespace: flux-system
   - patch: |-
       $patch: delete
       apiVersion: source.toolkit.fluxcd.io/v1
@@ -23,28 +19,7 @@ patches:
       apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease
       metadata:
-        name: strimzi-kafka-operator
-        namespace: streaming-data
-  - patch: |-
-      $patch: delete
-      apiVersion: helm.toolkit.fluxcd.io/v2
-      kind: HelmRelease
-      metadata:
         name: flink-kubernetes-operator
-        namespace: streaming-data
-  - patch: |-
-      $patch: delete
-      apiVersion: kafka.strimzi.io/v1beta2
-      kind: KafkaNodePool
-      metadata:
-        name: velura-kraft-pool
-        namespace: streaming-data
-  - patch: |-
-      $patch: delete
-      apiVersion: kafka.strimzi.io/v1beta2
-      kind: Kafka
-      metadata:
-        name: velura-kafka
         namespace: streaming-data
   - target:
       kind: Deployment
