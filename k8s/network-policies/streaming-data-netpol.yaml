@@ -90,6 +90,15 @@ spec:
           port: 4318
         - protocol: TCP
           port: 8200
+    # Kubernetes API server (Strimzi operator, Entity Operator, brokers) + HTTPS
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6443
     # External S3 (443) / aws-emulator (9297) for Outbox Shipper & Feast Offline Parquet
     - ports:
         - protocol: TCP
