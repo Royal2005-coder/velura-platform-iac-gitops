@@ -54,6 +54,19 @@ spec:
         - protocol: TCP
           port: 8081
   egress:
+    # DNS (kube-dns): Schema Registry / Kafka clients resolve in-cluster names
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
     # Internal streaming-data
     - to:
         - podSelector: {}
