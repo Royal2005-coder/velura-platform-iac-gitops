@@ -1,0 +1,30 @@
+# Project instance: flux-banking (kustomize-controller only).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-banking-core
+  namespace: flux-banking
+spec:
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/banking-core
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+    namespace: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-risk-hotpath
+  namespace: flux-banking
+spec:
+  interval: 1m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/risk-hotpath
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+    namespace: flux-system

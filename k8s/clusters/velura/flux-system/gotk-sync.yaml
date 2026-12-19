@@ -1,4 +1,11 @@
 # Additive-only Flux sync for the 5 VELURA namespaces. Do NOT run `flux bootstrap` on this shared cluster.
+# Fleet topology: flux-system is the platform foundation instance (namespaces, network policies,
+# observability-sec, secrets, policies + legacy roots) and also hosts the shared source-controller
+# and helm-controller (watch-all-namespaces=true). Per-project Flux instances (flux-data-platform,
+# flux-banking, flux-aiops) run their own kustomize-controller watching only their own namespace and
+# are defined under k8s/flux-fleet. Project Kustomizations reference the GitRepository below across
+# namespaces; they must not dependOn foundation Kustomizations so one project cannot block another.
+# Additive-only Flux sync for the 5 VELURA namespaces. Do NOT run `flux bootstrap` on this shared cluster.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: GitRepository
 metadata:
@@ -86,98 +93,12 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: velura-banking-core
+  name: velura-fleet
   namespace: flux-system
 spec:
-  dependsOn:
-    - name: velura-secrets
-    - name: velura-policies
   interval: 2m0s
-  path: ./k8s/clusters/velura/overlays/banking-core
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: velura-platform
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: velura-streaming-operator
-  namespace: flux-system
-spec:
-  dependsOn:
-    - name: velura-secrets
-    - name: velura-policies
-  interval: 2m0s
-  path: ./k8s/clusters/velura/overlays/streaming-data-operator
-  prune: true
-  wait: true
-  sourceRef:
-    kind: GitRepository
-    name: velura-platform
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: velura-streaming-data
-  namespace: flux-system
-spec:
-  dependsOn:
-    - name: velura-secrets
-    - name: velura-policies
-    - name: velura-streaming-operator
-  interval: 2m0s
-  path: ./k8s/clusters/velura/overlays/streaming-data
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: velura-platform
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: velura-risk-hotpath
-  namespace: flux-system
-spec:
-  dependsOn:
-    - name: velura-secrets
-    - name: velura-policies
-    - name: velura-streaming-data
-  interval: 1m0s
-  path: ./k8s/clusters/velura/overlays/risk-hotpath
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: velura-platform
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: velura-aiops-agents
-  namespace: flux-system
-spec:
-  dependsOn:
-    - name: velura-secrets
-    - name: velura-policies
-    - name: velura-observability-sec
-  interval: 2m0s
-  path: ./k8s/clusters/velura/overlays/aiops-agents
-  prune: true
-  sourceRef:
-    kind: GitRepository
-    name: velura-platform
----
-apiVersion: kustomize.toolkit.fluxcd.io/v1
-kind: Kustomization
-metadata:
-  name: velura-data-platform
-  namespace: flux-system
-spec:
-  dependsOn:
-    - name: velura-secrets
-    - name: velura-policies
-  interval: 2m0s
-  path: ./k8s/clusters/velura/overlays/data-platform
+  retryInterval: 1m0s
+  path: ./k8s/flux-fleet
   prune: true
   sourceRef:
     kind: GitRepository

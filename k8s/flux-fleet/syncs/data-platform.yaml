@@ -1,0 +1,52 @@
+# Project instance: flux-data-platform (kustomize-controller only).
+# Kustomizations live in the project Flux namespace and reference the shared
+# GitRepository in flux-system (cross-namespace sourceRef). No dependsOn on the
+# foundation instance: transient failures are retried by retryInterval instead
+# of blocking a cluster-wide dependency chain.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-streaming-operator
+  namespace: flux-data-platform
+spec:
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/streaming-data-operator
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+    namespace: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-streaming-data
+  namespace: flux-data-platform
+spec:
+  dependsOn:
+    - name: velura-streaming-operator
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/streaming-data
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+    namespace: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-data-platform
+  namespace: flux-data-platform
+spec:
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/data-platform
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+    namespace: flux-system

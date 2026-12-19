@@ -1,0 +1,15 @@
+# Project instance: flux-aiops (kustomize-controller only).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-aiops-agents
+  namespace: flux-aiops
+spec:
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/aiops-agents
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+    namespace: flux-system
