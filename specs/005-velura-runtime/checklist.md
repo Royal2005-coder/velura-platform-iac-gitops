@@ -10,3 +10,6 @@
 - [ ] T10 AWS dev pending SCP authorization and dev profile.
 - [x] T11a Private dashboard and Quick Tunnel per operator scope, HTTP 200, private path 404, POST 501.
 - [x] T11b Dedicated velura-bankops tunnel at https://bankops.royalai.dev; private routes 404; shared ingress unchanged.
+- [x] T11 Kafka streaming production (Strimzi KRaft 3 brokers, RF=3) + Terraform topic provisioning (8 topics) via Flux.
+- [x] T12 Flux CI/CD: data-platform + streaming Kustomizations, DataHub/Strimzi HelmReleases, GitHub Actions CI.
+

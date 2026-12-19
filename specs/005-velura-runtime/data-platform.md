@@ -173,3 +173,65 @@ the ~29GiB allocatable of the two Optiplex hosts plus AWS. Requests: AI1 63%,
 kubernet1 ~69% (limits are deliberately overcommitted; actual RSS is what
 matters). Paused workloads remain `ai-staging/ai-worker` and
 `video-studio/comfyui`.
+
+
+## Flux GitOps CI/CD and production Kafka streaming (2026-12-20)
+
+Flux on this cluster only had source-controller + kustomize-controller v1.9.6;
+helm-controller was missing (overlays deleted HelmReleases and charts were
+installed with Helm CLI). Installed helm-controller v1.7.2 with
+`flux install --export --components=helm-controller | kubectl apply -f -`
+(flux CLI 2.10.1). HelmReleases for DataHub and Strimzi are now reconciled by
+Flux.
+
+GitOps layout:
+- `k8s/data-platform/kustomization.yaml` + overlay
+  `k8s/clusters/velura/overlays/data-platform` + Flux Kustomization
+  `velura-data-platform` (in `k8s/clusters/velura/flux-system/gotk-sync.yaml`).
+  The plaintext `airflow-secrets` Secret was removed from git (repo is public);
+  it stays in-cluster and must be recreated with keys postgres-password,
+  admin-password, webserver-secret-key.
+- `helm-values/datahub/` is a kustomize base with Namespace, HelmRepository
+  `datahub`, HelmReleases `prerequisites` (0.3.1) and `datahub` (1.1.16) using
+  generated ConfigMaps for the values files.
+- `velura-secrets` in gotk-sync.yaml points at OCIRepository `velura-config`
+  path `./` (matches the live cluster; do not overwrite with the GitRepository).
+- CI: `.github/workflows/data-platform-ci.yml` builds both kustomize overlays,
+  runs `kubeconform -strict -ignore-missing-schemas` and `terraform fmt/validate`.
+
+Production Kafka (namespace streaming-data):
+- Strimzi 0.43.0 operator HelmRelease in `k8s/streaming-data/operator/`,
+  reconciled first by Flux Kustomization `velura-streaming-operator` (`wait: true`)
+  so the `kafka.strimzi.io` CRDs exist before the Kafka CRs are applied.
+- `velura-streaming-data` applies `k8s/streaming-data/kafka-cluster.yaml`:
+  3 combined controller+broker nodes (Kafka 3.8.0, KRaft), RF=3,
+  min.insync.replicas=2, auto.create.topics.enable=false, 10Gi PVC per broker,
+  JVM -Xms384m/-Xmx512m, requests 250m/512Mi limits 1/1Gi, topology spread,
+  Entity Operator (topic + user operator). The live overlay re-enables Kafka;
+  the Flink operator stays removed (streaming phase uses Flink SQL client in-pod)
+  and schema-registry/outbox-shipper stay at 0 replicas (schema-registry image
+  ghcr.io/royal2005-coder/schema-registry:7.7.0 returns 404).
+- Fixes needed to get Strimzi running on this cluster:
+  - chart 0.43.0 renders duplicate RoleBindings when the release namespace is
+    also in watchNamespaces -> omit watchNamespaces (operator watches its ns).
+  - Kyverno `velura-pod-security-nonroot` requires explicit runAsNonRoot and
+    allowPrivilegeEscalation:false -> HelmRelease `postRenderers` patch for the
+    operator Deployment plus securityContext in KafkaNodePool and Entity
+    Operator templates.
+  - NetworkPolicy `streaming-data-allow-matrix`: add KRaft ports 9090/9091 and
+    an explicit ipBlock 0.0.0.0/0 egress rule for 443/6443 (operator -> API).
+  - ResourceQuota `velura-memory-quota` raised to requests 3Gi / limits 6Gi.
+- Terraform (`terraform/kafka`, run via `scripts/kafka-topics-apply.sh`) uses
+  the hashicorp/kubernetes provider to create Strimzi `KafkaTopic` CRs which the
+  Topic Operator reconciles: velura.bank.transactions, .enriched (6 partitions),
+  velura.fraud.alerts, velura.fraud.cases, velura.feast.online-push,
+  velura.app.events (6), velura.ato.alerts.cep, velura.dlq; RF=3, min.insync=2.
+  The Mongey/kafka provider approach was dropped because brokers advertise
+  in-cluster hostnames not resolvable from the host. Verified produce/consume
+  on velura.dlq.
+
+b2b-leads crawlers paused: crawl4ai and crawlee-worker scaled to 0 (~1.6GiB freed
+on kubernet1), `velura-career-discovery-cron` suspended; recorded in
+`~/.local/state/velura-platform/paused-workloads.json`.
+
+Capacity after Kafka: AI1 11593Mi (85%), kubernet1 9597Mi (73%), AWS 1243Mi (65%).
