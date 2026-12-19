@@ -74,8 +74,8 @@ metadata:
   namespace: streaming-data
 spec:
   hard:
-    limits.memory: 2Gi
-    requests.memory: 1Gi
+    limits.memory: 6Gi
+    requests.memory: 3Gi
     pods: "20"
 ---
 apiVersion: v1
