@@ -27,6 +27,10 @@ spec:
     -Xmx: 512m
   template:
     pod:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -34,6 +38,14 @@ spec:
           labelSelector:
             matchLabels:
               strimzi.io/cluster: velura-kafka
+    kafkaContainer:
+      securityContext:
+        allowPrivilegeEscalation: false
+        runAsNonRoot: true
+        capabilities:
+          drop: ["ALL"]
+        seccompProfile:
+          type: RuntimeDefault
 ---
 apiVersion: kafka.strimzi.io/v1beta2
 kind: Kafka
@@ -63,6 +75,24 @@ spec:
       unclean.leader.election.enable: false
       compression.type: producer
   entityOperator:
+    template:
+      pod:
+        securityContext:
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+      topicOperatorContainer:
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          capabilities:
+            drop: ["ALL"]
+      userOperatorContainer:
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          capabilities:
+            drop: ["ALL"]
     topicOperator:
       resources:
         requests:
