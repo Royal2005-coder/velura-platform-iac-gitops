@@ -19,22 +19,43 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
-        runAsUser: 10001
+        runAsUser: 1000
+        runAsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: schema-registry
-          image: ghcr.io/royal2005-coder/schema-registry:7.7.0
+          image: confluentinc/cp-schema-registry:7.7.0
           ports:
             - containerPort: 8081
               name: http
           env:
             - name: SCHEMA_REGISTRY_HOST_NAME
               value: schema-registry.streaming-data.svc.cluster.local
+            - name: SCHEMA_REGISTRY_LISTENERS
+              value: http://0.0.0.0:8081
             - name: SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS
               value: PLAINTEXT://velura-kafka-kafka-bootstrap.streaming-data.svc.cluster.local:9092
-            - name: SCHEMA_REGISTRY_COMPATIBILITY_LEVEL
-              value: BACKWARD
+            - name: SCHEMA_REGISTRY_KAFKASTORE_SECURITY_PROTOCOL
+              value: PLAINTEXT
+            - name: SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL
+              value: backward
+            - name: SCHEMA_REGISTRY_HEAP_OPTS
+              value: -Xms128m -Xmx320m
+          readinessProbe:
+            httpGet:
+              path: /subjects
+              port: 8081
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /subjects
+              port: 8081
+            initialDelaySeconds: 45
+            periodSeconds: 20
+            failureThreshold: 6
           securityContext:
             runAsNonRoot: true
             allowPrivilegeEscalation: false
@@ -42,11 +63,11 @@ spec:
               drop: ["ALL"]
           resources:
             requests:
-              cpu: 100m
-              memory: 256Mi
+              cpu: 150m
+              memory: 384Mi
             limits:
               cpu: 500m
-              memory: 512Mi
+              memory: 640Mi
 ---
 apiVersion: v1
 kind: Service
@@ -60,4 +81,3 @@ spec:
     - name: http
       port: 8081
       targetPort: 8081
-
