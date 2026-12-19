@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Strimzi Kafka operator (HelmRelease). Applied first by Flux Kustomization
+# velura-streaming-operator so the kafka.strimzi.io CRDs exist before
+# velura-streaming-data applies the Kafka/KafkaNodePool resources.
+resources:
+  - ../../../../streaming-data/operator
