@@ -235,3 +235,39 @@ on kubernet1), `velura-career-discovery-cron` suspended; recorded in
 `~/.local/state/velura-platform/paused-workloads.json`.
 
 Capacity after Kafka: AI1 11593Mi (85%), kubernet1 9597Mi (73%), AWS 1243Mi (65%).
+
+
+## Flux fleet per project and reference architecture (2026-12-20)
+
+A single Flux instance made every project share one reconcile queue and one
+dependency chain, so a stalled foundation dependency showed up as
+`False dependency` across all projects. The control plane is now a fleet
+(`k8s/flux-fleet`, applied by the `velura-fleet` Kustomization):
+
+- `flux-system` (foundation): source-controller + helm-controller keep
+  `--watch-all-namespaces=true` (shared artifact server + Helm release
+  reconciler); kustomize-controller runs `--watch-all-namespaces=false` and
+  only reconciles flux-system Kustomizations (namespaces, network-policies,
+  observability-sec, secrets, policies, legacy roots, velura-fleet).
+- `flux-data-platform`, `flux-banking`, `flux-aiops`: each has its own
+  namespace, its own GitRepository `velura-platform`, its own
+  source-controller + kustomize-controller with
+  `--watch-all-namespaces=false` and small limits (50m/64Mi -> 500m/384Mi).
+  Project Kustomizations reference the GitRepository in their own namespace
+  and have no `dependsOn` on foundation Kustomizations (`retryInterval: 1m`
+  handles transient ordering). `velura-streaming-data` still dependsOn
+  `velura-streaming-operator` inside `flux-data-platform`.
+- Migration was prune-safe: old Kustomizations were suspended, new ones
+  applied the same resources (ownership labels moved to the project
+  namespace), then the old ones were deleted; resource counts before/after
+  were identical and all pods stayed Running.
+- Result: 12/12 flux-system Kustomizations True, 6/6 project Kustomizations
+  True, 3/3 HelmReleases True, Kafka Ready, all data-platform/datahub/
+  streaming/banking/risk/aiops pods Running.
+
+Reference architecture and design blueprint:
+`specs/005-velura-runtime/data-platform-architecture.md` with diagram
+`data-platform-blueprint.svg` (layers L1 edge/SSO, L2 Flux fleet, L3 Kafka
+KRaft, L4 batch/ML/catalog, L5 serving/hot path, L6 observability/AIOps,
+L7 platform foundation), standards, DataOps/MLOps/AIOps operating model,
+new-project onboarding steps and gap register.

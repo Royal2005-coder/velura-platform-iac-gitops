@@ -12,4 +12,5 @@
 - [x] T11b Dedicated velura-bankops tunnel at https://bankops.royalai.dev. Dashboard and metrics match the origin; private routes return 404. Shared ingress unchanged.
 - [x] T11 Production Kafka streaming in namespace streaming-data via Flux: Strimzi 0.43.0 operator + 3-broker KRaft cluster (RF=3, min.insync=2, 10Gi PVCs, Entity Operator); Terraform `terraform/kafka` provisions 8 topics as KafkaTopic CRs; produce/consume verified.
 - [x] T12 Flux GitOps CI/CD for the data platform: helm-controller installed, Flux Kustomizations velura-data-platform / velura-streaming-operator / velura-streaming-data, DataHub HelmReleases, GitHub Actions data-platform-ci.yml (kustomize build + kubeconform + terraform validate).
+- [x] T13 Flux fleet per project (flux-system foundation + flux-data-platform, flux-banking, flux-aiops isolated source/kustomize controllers, velura-fleet Kustomization) and reference architecture blueprint (data-platform-architecture.md + SVG).
 
