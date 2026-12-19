@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: schema-registry
-          image: confluentinc/cp-schema-registry:7.7.0
+          image: ghcr.io/royal2005-coder/schema-registry:7.7.0
           ports:
             - containerPort: 8081
               name: http
