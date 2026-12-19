@@ -22,9 +22,13 @@ spec:
         kind: HelmRepository
         name: strimzi
         namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
   values:
-    watchNamespaces:
-      - streaming-data
     resources:
       requests:
         cpu: 100m
