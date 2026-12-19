@@ -1,8 +1,18 @@
-# Project instance: flux-data-platform (kustomize-controller only).
-# Kustomizations live in the project Flux namespace and reference the shared
-# GitRepository in flux-system (cross-namespace sourceRef). No dependsOn on the
-# foundation instance: transient failures are retried by retryInterval instead
-# of blocking a cluster-wide dependency chain.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: velura-platform
+  namespace: flux-data-platform
+spec:
+  interval: 1m0s
+  ref:
+    branch: main
+  url: https://github.com/Royal2005-coder/velura-platform-iac-gitops.git
+---
+# Project instance: flux-data-platform (source-controller + kustomize-controller).
+# Each project has its own GitRepository + source-controller, so a broken source
+# or reconcile in one project cannot block another. No dependsOn on foundation
+# Kustomizations: transient failures are retried via retryInterval.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -17,7 +27,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: velura-platform
-    namespace: flux-system
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -34,7 +43,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: velura-platform
-    namespace: flux-system
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -49,4 +57,3 @@ spec:
   sourceRef:
     kind: GitRepository
     name: velura-platform
-    namespace: flux-system

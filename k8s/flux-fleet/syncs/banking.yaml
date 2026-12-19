@@ -1,4 +1,15 @@
-# Project instance: flux-banking (kustomize-controller only).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: velura-platform
+  namespace: flux-banking
+spec:
+  interval: 1m0s
+  ref:
+    branch: main
+  url: https://github.com/Royal2005-coder/velura-platform-iac-gitops.git
+---
+# Project instance: flux-banking (source-controller + kustomize-controller).
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -12,7 +23,6 @@ spec:
   sourceRef:
     kind: GitRepository
     name: velura-platform
-    namespace: flux-system
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -27,4 +37,3 @@ spec:
   sourceRef:
     kind: GitRepository
     name: velura-platform
-    namespace: flux-system
