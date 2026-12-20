@@ -1,6 +1,6 @@
 # Velura Data Platform — architecture & diagram-as-code suite
 
-`velura-data-platform.html` is the primary visual deliverable: a self-contained
+`banking-fraud-platform.html` is the professional reference-style deliverable (layered bands, detailed service cards, colored flow legend, producer/DataOps/consumer model). `velura-data-platform.html` is the interactive node/canvas version: a self-contained
 interactive canvas (clickable nodes, layer filters, animated data flow, gap
 overlay) with no external dependencies — open it directly in any browser.
 
@@ -11,6 +11,7 @@ with the reference architecture learned from tonomyx / ba-ailab:
 
 | Tool | File | Purpose |
 | --- | --- | --- |
+| Professional reference style | `banking-fraud-platform.html` (+ `diagrams/mermaid/banking-fraud-platform.mmd`) | Layered "card fraud platform" canvas matching the supplied reference image |
 | Interactive (self-contained) | `velura-data-platform.html` | Primary presentation canvas (offline, clickable) |
 | React Flow / xyflow | `diagrams/reactflow/index.html` | Live interactive canvas (React Flow v12 via CDN) |
 | Mermaid | `diagrams/mermaid/*.mmd` | GitHub/VS Code docs, `mermaid-to-excalidraw` input |
@@ -29,7 +30,7 @@ short entry points; the authoritative, expanded sources live under `diagrams/`.
 | Layer | Components | Essence |
 | --- | --- | --- |
 | L1 Edge | Cloudflare Tunnel ×2, oauth2-proxy ×7, Keycloak, Traefik/HTTPRoute | One public entry, SSO, no NodePort/LoadBalancer |
-| L2 GitOps | GitHub IaC repo, Flux fleet (system/data-platform/banking/aiops), Vault+ESO, Kyverno, Admission Guard (VAP) | Git is the source of truth; each project has its own controllers and least-privilege tenant SA |
+| L2 GitOps | GitHub IaC repo, vendored `ctx` context-as-code, Flux fleet (system/data-platform/banking/aiops), Vault+ESO, Kyverno, Admission Guard (VAP) | Git is the source of truth; each project has its own controllers and least-privilege tenant SA |
 | L3 Contracts (DataOps) | `contracts/banking.yaml` → `contracts/generated/kafka-topics.yaml` (8 topics, 8 JSON schemas), generator + `--check` in CI, dbt sources generated | Contract is the single source: topic, schema, Iceberg sink and dbt source are generated and drift-checked |
 | L4 Streaming | Strimzi Kafka KRaft (3 brokers, RF3/minISR2), 8 KafkaTopic CRs, Schema Registry 7.7.0, Flink CEP, Kafka Connect `velura-iceberg-sink` + 7 IcebergSinkConnectors | Event backbone that lands directly into the lakehouse |
 | L5 Lakehouse | SeaweedFS S3 `s3://lakehouse`, Hive Metastore 3.1.3 + Postgres 16, Trino 468 (Iceberg `hive_metastore` catalog, native S3), dbt-trino 1.12 CronJob, bootstrap CronJob | Open table format + SQL federation + tested transformations on Trino |
@@ -107,6 +108,25 @@ short entry points; the authoritative, expanded sources live under `diagrams/`.
   `ai-staging/ai-worker`, `odoo-verify/*`, `velura-staging/*`,
   `video-studio/comfyui`, `banking-core/apache-fineract|keycloak`,
   `observability/dcgm-exporter`, `velura-sim/batch-medallion`.
+
+## Kafka UI and context-as-code (added 2026-12-21)
+
+- **Redpanda Console** (`k8s/streaming-data/kafka-console.yaml`, pinned digest
+  `sha256:da36b5c6…`) is deployed in `streaming-data` with its own default-deny
+  allow-list. It is configured via ConfigMap `kafka-console-config` (`CONFIG_FILEPATH`)
+  because Console's env-var mapping cannot express `schemaRegistry` and
+  `connect.clusters`. Verified: connected to 3 brokers / 17 topics, schema
+  registry subjects returned, 1 Connect cluster reachable. SSO via
+  `oauth2-proxy-kafka-console` (`k8s/data-platform/14-kafka-console-auth.yaml`,
+  `kafka.royalai.dev`); one remote Cloudflare tunnel ingress rule remains to be
+  added in the Cloudflare dashboard.
+- **ctx context-as-code** is vendored from `ba-ailab/tools/ctx` into
+  `tools/ctx/`; `.ctx-gate-paths` + `.github/workflows/ctx-context-ci.yml`
+  enforce `Decision:`/`Reversible:`/`Oracle:` trailers on gated changes, and
+  `ctx for <path>` compiles active decisions for agents. See `docs/context-as-code.md`.
+- Legacy cleanup (dramahub, bi-dss, ai-staging, odoo-verify, velura-staging)
+  is documented in `docs/cleanup/legacy-cleanup-2026-12-21.md`; `risk-hotpath`
+  was verified active and kept as the banking consumer/serving layer.
 
 ## Reference architecture learned from tonomyx / ba-ailab (read-only)
 

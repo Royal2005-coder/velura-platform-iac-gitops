@@ -30,6 +30,7 @@ model {
       vault = component 'Vault + ESO'
       kyverno = component 'Kyverno cosign verify'
       guard = component 'Admission Guard (4 VAP)'
+      ctx = component 'ctx context-as-code (vendored)'
     }
 
     contracts = container 'L3 DataOps Contracts' {
@@ -46,6 +47,7 @@ model {
       flink = component 'Flink CEP'
       connect = component 'Kafka Connect velura-iceberg-sink'
       sink = component '7 IcebergSinkConnectors'
+      console = component 'Redpanda Console Kafka UI'
     }
 
     lakehouse = container 'L5 Lakehouse' {
@@ -93,6 +95,8 @@ model {
   engineer -> edge.traefik 'uses SSO dashboards'
   ops -> obs.grafana 'SRE dashboards'
 
+  gitops.repo -> gitops.ctx
+  gitops.ctx -> gitops.fluxdp
   gitops.repo -> gitops.fluxsys
   gitops.fluxsys -> gitops.fluxdp
   gitops.fluxdp -> gitops.tenant
@@ -115,6 +119,8 @@ model {
   streaming.kafka -> streaming.connect
   streaming.connect -> streaming.sink
   streaming.sink -> lakehouse.s3
+  streaming.kafka -> streaming.console
+  streaming.sink -> streaming.console
 
   lakehouse.hms -> lakehouse.s3
   lakehouse.trino -> lakehouse.hms

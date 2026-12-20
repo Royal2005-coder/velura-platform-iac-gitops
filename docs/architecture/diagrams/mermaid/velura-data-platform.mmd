@@ -16,6 +16,7 @@ flowchart TB
     KYV["Kyverno cosign verify"]
     VAP["Admission Guard (4 VAP)"]
     TEN["Tenant SA flux-data-platform (least privilege)"]
+    CTX["ctx context-as-code (vendored)"]
   end
 
   subgraph L3["L3 DataOps Contracts"]
@@ -32,6 +33,7 @@ flowchart TB
     FLINK["Flink CEP (ATO alerts)"]
     CONNECT["Kafka Connect velura-iceberg-sink"]
     SINK["7 IcebergSinkConnectors"]
+    CONSOLE["Redpanda Console Kafka UI"]
   end
 
   subgraph L5["L5 Lakehouse"]
@@ -80,6 +82,7 @@ flowchart TB
   O2P --> TR
   GH --> FSY --> FDP
   FDP --> TEN
+  REPO --> CTX --> FDP
   FSY --> VAULT
   FSY --> KYV
   FSY --> VAP
@@ -93,6 +96,8 @@ flowchart TB
   KAFKA --> FLINK
   KAFKA --> CONNECT
   CONNECT --> SINK
+  KAFKA --> CONSOLE
+  SINK --> CONSOLE
   FLINK --> KAFKA
   SINK --> S3
   HMS --> S3

@@ -575,6 +575,28 @@
       "evidence": "Running",
       "x": 790,
       "y": 1440
+    },
+    {
+      "id": "console",
+      "layer": "L4",
+      "label": "Redpanda Console Kafka UI",
+      "sub": "topics/messages/consumers/schemas/connectors",
+      "status": "ok",
+      "essence": "One UI to debug the whole streaming path: 3 Kafka brokers, 17 topics, 8 schema subjects, 1 Connect cluster.",
+      "evidence": "pod 1/1 Running; /api/topics live, schema registry + Connect connectivity tested",
+      "x": 1290,
+      "y": 565
+    },
+    {
+      "id": "ctx",
+      "layer": "L2",
+      "label": "ctx context-as-code",
+      "sub": "vendored ba-ailab/tools/ctx",
+      "status": "ok",
+      "essence": "Architectural decisions live in commit trailers and are compiled back per file; CI gate enforces them.",
+      "evidence": "ctx gate OK on staged HEAD diff; ctx for k8s/streaming-data/kafka-console.yaml returns active decisions",
+      "x": 1790,
+      "y": 215
     }
   ],
   "edges": [
@@ -769,8 +791,28 @@
     {
       "source": "k3s",
       "target": "cert"
+    },
+    {
+      "source": "kafka",
+      "target": "console"
+    },
+    {
+      "source": "sr",
+      "target": "console"
+    },
+    {
+      "source": "connect",
+      "target": "console"
+    },
+    {
+      "source": "repo",
+      "target": "ctx"
+    },
+    {
+      "source": "ctx",
+      "target": "fluxdp"
     }
   ],
-  "width": 1830,
+  "width": 2080,
   "height": 1655
 }

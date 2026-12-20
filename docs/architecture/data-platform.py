@@ -43,6 +43,7 @@ with Diagram(
         flux = Server("Flux fleet")
         vault = Vault("Vault + ESO")
         guard = Server("Kyverno + 4 VAP")
+        ctx = Python("ctx context-as-code")
 
     with Cluster("L3 DataOps Contracts"):
         contract = Python("contracts/banking.yaml")
@@ -57,6 +58,7 @@ with Diagram(
         flink = Server("Flink CEP")
         connect = Server("Kafka Connect")
         sink = Server("7 IcebergSinkConnectors")
+        console = Server("Redpanda Console Kafka UI")
 
     with Cluster("L5 Lakehouse"):
         s3 = Server("SeaweedFS S3 lakehouse")
@@ -86,6 +88,7 @@ with Diagram(
     users >> Edge(label="SSO") >> cf >> oauth >> traefik
     repo >> flux >> vault
     flux >> guard
+    repo >> ctx >> flux
     contract >> generator
     generator >> topics
     generator >> schemas
@@ -97,6 +100,8 @@ with Diagram(
     kafka >> flink
     flink >> Edge(color="firebrick", style="dashed") >> kafka
     kafka >> connect >> sink >> s3
+    kafka >> console
+    sink >> console
     hms >> s3
     trino >> hms
     trino >> s3

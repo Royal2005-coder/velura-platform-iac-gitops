@@ -7,6 +7,7 @@ whiteboarding and regeneration.
 
 | Tool | Source | How to render / open |
 | --- | --- | --- |
+| **Professional reference style** | `../banking-fraud-platform.html`, `mermaid/banking-fraud-platform.mmd` | Layered producer → DataOps → consumer canvas in the style of the supplied reference image |
 | **Interactive (self-contained)** | `../velura-data-platform.html` | Open in any browser — no CDN, no build step (pan/zoom, layer filter, click nodes) |
 | **React Flow / xyflow** | `reactflow/index.html` | Open in a browser with Internet (React Flow v12 via esm.sh); same data from `architecture.json` |
 | **Mermaid** | `mermaid/velura-data-platform.mmd`, `mermaid/tonomyx-learned.mmd`, `mermaid/dataops-contract-flow.mmd` | GitHub/VS Code preview, `mermaid.live`, or `npx @mermaid-js/mermaid-cli -i in.mmd -o out.svg` |
@@ -32,9 +33,9 @@ catalog/lineage, Vault/ESO, policy guardrails and tenant isolation.
 
 | Capability | tonomyx / ba-ailab (learned) | Velura (implemented) | Status |
 | --- | --- | --- | --- |
-| IaC / GitOps | GitLab + Flux/Argo | GitHub `velura-platform-iac-gitops` + Flux fleet (per-project controllers, least-privilege tenant SA) | ✅ equivalent, GitHub-based |
+| IaC / GitOps | GitLab + Flux/Argo | GitHub `velura-platform-iac-gitops` + vendored `ctx` context-as-code + Flux fleet (per-project controllers, least-privilege tenant SA) | ✅ equivalent, GitHub-based |
 | Contracts → topics/schemas/sinks/DAGs | Contract generator + CI `--check` | `contracts/banking.yaml` → `contracts.py --generate/--check` → 8 KafkaTopic CRs, 8 JSON schemas, 7 Iceberg sink configs, dbt sources; attached to `streaming-kafka` overlay | ✅ closed |
-| Streaming | Kafka + Schema Registry + Connect + Flink | Strimzi Kafka KRaft 3 brokers RF3, Schema Registry 7.7.0, Flink CEP, Kafka Connect `velura-iceberg-sink` + 7 connectors | ✅ closed (verified end-to-end) |
+| Streaming | Kafka + Schema Registry + Connect + Flink | Strimzi Kafka KRaft 3 brokers RF3, Schema Registry 7.7.0, Flink CEP, Kafka Connect `velura-iceberg-sink` + 7 connectors, Redpanda Console Kafka UI | ✅ closed (verified end-to-end) |
 | Lakehouse | S3 + Iceberg + Hive/REST catalog + Trino + dbt | SeaweedFS S3 `s3://lakehouse` + Hive Metastore 3.1.3/PG16 (S3A via ESO-rendered `hive-site.xml`) + Trino 468 native S3 + dbt-trino 1.12 CronJob | ✅ closed (dbt `PASS=5 ERROR=0`, marts queryable) |
 | Orchestration / ML | Airflow, MLflow, KFP, KServe | Airflow 2.10.5 + git-sync DAGs, MLflow 2.19 + backup, KFP 2.5 + weekly fraud-train CronJob, scorers champion/canary/shadow, aiops-agents | ✅ equivalent; KServe controller present |
 | Catalog & lineage | DataHub/OpenMetadata | DataHub v1.10 (GMS/frontend/OpenSearch/MySQL) + sync CronJob, running under PSA restricted | ✅ |

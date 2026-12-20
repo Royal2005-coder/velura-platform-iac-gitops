@@ -19,6 +19,7 @@ package "L2 GitOps & Governance" #eef2ff {
   [Vault + ESO] as VAULT
   [Kyverno cosign verify] as KYV
   [Admission Guard (4 VAP)] as VAP
+  [ctx context-as-code] as CTX
 }
 
 package "L3 DataOps Contracts" #f5f3ff {
@@ -35,6 +36,7 @@ package "L4 Streaming" #ecfeff {
   [Flink CEP] as FLINK
   [Kafka Connect velura-iceberg-sink] as CONNECT
   [7 IcebergSinkConnectors] as SINK
+  [Redpanda Console Kafka UI] as CONSOLE
 }
 
 package "L5 Lakehouse" #eff6ff {
@@ -87,6 +89,8 @@ FDP --> TEN
 FSY --> VAULT
 FSY --> KYV
 FSY --> VAP
+GH --> CTX
+CTX --> FDP
 FDP ..> CMDP : owns
 CTR --> GEN
 GEN --> TOP

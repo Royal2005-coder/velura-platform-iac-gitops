@@ -25,7 +25,9 @@ gitops: L2 GitOps & Governance {
   vault: Vault + ESO
   kyverno: Kyverno cosign verify
   guard: Admission Guard (4 VAP)
+  ctx: ctx context-as-code (trailer gate)
   repo -> fluxsys -> fluxdp -> tenant
+  repo -> ctx -> fluxdp
   fluxsys -> vault
   fluxsys -> kyverno
   fluxsys -> guard
@@ -50,9 +52,12 @@ streaming: L4 Streaming {
   flink: Flink CEP
   connect: Kafka Connect velura-iceberg-sink
   sink: 7 IcebergSinkConnectors
+  console: Redpanda Console Kafka UI
   kafka -> sr
   kafka -> flink
   kafka -> connect -> sink
+  kafka -> console
+  sink -> console
   flink -> kafka
 }
 

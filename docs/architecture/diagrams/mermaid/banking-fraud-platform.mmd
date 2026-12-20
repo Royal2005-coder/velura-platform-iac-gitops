@@ -1,0 +1,54 @@
+%% Velura card fraud platform - tonomyx producer/DataOps/consumer model
+flowchart TB
+  subgraph L1["L1 Data platform: ingest, streaming, lakehouse"]
+    CORE["Core banking databases<br/>transactions cards customers"] --> ING["Ingestion agent job<br/>PySpark batches"]
+    ING --> BRONZE["Bronze raw S3"]
+    CORE --> KAFKA["Kafka KRaft x3 + Schema Registry<br/>8 contract topics"]
+    BRONZE --> KAFKA
+    KAFKA --> CONNECT["Kafka Connect<br/>7 Iceberg sinks"]
+    CONNECT --> SILVER["Silver: Hive Metastore + Trino<br/>native S3"]
+    SILVER --> GOLD["Gold: dbt marts<br/>stg_transactions card_txn_daily fact_transaction_enriched"]
+    CONTRACTS["DataOps contracts YAML<br/>generate + CI --check"] --> KAFKA
+    CONTRACTS --> CATALOG["DataHub catalog + lineage"]
+    KAFKA --> CONSOLE["Redpanda Console Kafka UI<br/>topics messages offsets schemas connectors"]
+  end
+  subgraph L2["L2 Data platform: orchestration, registry, catalog"]
+    AIRFLOW["Airflow + git-sync DAGs"] --> ING
+    AIRFLOW --> DBT["dbt on Trino"]
+    AIRFLOW --> KFP["KFP weekly fraud train"]
+    KFP --> MLFLOW["MLflow registry<br/>staging/challenger/production"]
+    GOLD --> DBT
+    DBT --> CATALOG
+    KAFKA --> FEATURES["Feast feature store"]
+  end
+  subgraph L3["L3 ML platform: consumers"]
+    MLFLOW --> SERVING["Model serving champion/canary/shadow"]
+    FEATURES --> SERVING
+    SERVING --> DECISION["Decision engine scoring-api"]
+    DECISION --> EVAL["Evaluation drift-api"]
+    EVAL --> ORCH["Orchestration agent aiops"]
+    CATALOG --> DATAAGENTS["Data agents"]
+    ORCH --> DATAAGENTS
+    SUPPORT["Support chat"] --> ORCH
+    DATAAGENTS --> NOTEBOOK["Jupyter notebook"]
+    KAFKA --> MC4P["MC4P fraud cases"]
+    MC4P --> BANKOPS["BankOps dashboard"]
+    EVAL --> BANKOPS
+  end
+  subgraph F["Foundation"]
+    RUNTIME["k3s HA + Flux + Kyverno + PSA restricted"]
+    OBS["VictoriaMetrics + vmalert + Alertmanager + Grafana"]
+    STORAGE["SeaweedFS S3 lakehouse + local-path PVC"]
+    SECRETS["Vault + ESO + OAuth2 + TLS"]
+    CICD["GitHub Actions + Gate1 + ctx context-as-code"]
+  end
+  classDef data fill:#dcfce7,stroke:#16a34a
+  classDef batch fill:#ffedd5,stroke:#ea580c
+  classDef agent fill:#f3e8ff,stroke:#9333ea
+  classDef train fill:#dbeafe,stroke:#2563eb
+  classDef monitor fill:#fee2e2,stroke:#dc2626
+  class CORE,BRONZE,KAFKA,CONNECT,SILVER,KAFKA,CONSOLE,FEATURES,SERVING,DECISION data
+  class AIRFLOW,DBT batch
+  class CONTRACTS,CATALOG,DATAAGENTS,ORCH,SUPPORT agent
+  class KFP,MLFLOW train
+  class EVAL,BANKOPS,OBS monitor
