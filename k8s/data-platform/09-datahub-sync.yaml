@@ -1,0 +1,82 @@
+# DataHub catalog sync: pushes the lakehouse lineage snapshot (17 datasets +
+# upstreamLineage edges, written by simulation/catalog/ingest.py), the 8 Strimzi
+# Kafka topics and the MLflow model velura_bank_fraud_model into DataHub GMS.
+#
+# The snapshot is published by the catalog phase (simulation/catalog/run.sh) as
+# ConfigMap datahub/velura-catalog-lineage; the phase also triggers an immediate
+# Job from this CronJob. The 02:50 schedule is the daily safety net.
+#
+# Image: signed ghcr.io/royal2005-coder/velura-datahub-sync:1.0.0
+# (scripts/datahub-sync, pure Python stdlib, non-root 10001).
+# DataHub token auth is disabled (SSO is at the oauth2-proxy edge), so the job
+# needs no token; GMS stays ClusterIP-only.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: velura-datahub-sync
+  namespace: datahub
+  labels:
+    app.kubernetes.io/name: velura-datahub-sync
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  schedule: "50 2 * * *"
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: velura-datahub-sync
+            app.kubernetes.io/part-of: velura-data-platform
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: sync
+              image: ghcr.io/royal2005-coder/velura-datahub-sync:1.0.0
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: GMS_URL
+                  value: http://datahub-datahub-gms.datahub:8080
+                - name: LINEAGE_FILE
+                  value: /data/lineage.mcps.jsonl
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 32Mi
+                limits:
+                  cpu: 200m
+                  memory: 128Mi
+              volumeMounts:
+                - name: lineage
+                  mountPath: /data
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: lineage
+              configMap:
+                name: velura-catalog-lineage
+                optional: true
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi

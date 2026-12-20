@@ -13,6 +13,7 @@ resources:
   - 06-kubeflow-mlflow-alias.yaml
   - 07-kfp-train-schedule.yaml
   - 08-backup.yaml
+  - 09-datahub-sync.yaml
 generatorOptions:
   disableNameSuffixHash: true
 configMapGenerator:

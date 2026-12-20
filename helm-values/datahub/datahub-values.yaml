@@ -78,15 +78,30 @@ datahubSystemUpdate:
     limits:
       cpu: 500m
       memory: 1200Mi
-  # Chart bug with metadata_service_authentication.enabled=false: the upgrade
-  # CLI's Spring config still resolves ${DATAHUB_SYSTEM_CLIENT_SECRET} (and the
-  # token service keys) and fails to start. Values are unused while auth is off.
+  # With metadata_service_authentication.enabled=false the chart only emits
+  # METADATA_SERVICE_AUTH_ENABLED=false for the upgrade CLI, and the CLI then
+  # crashes on startup with a Spring circular-bean error ('entityRegistry').
+  # The CLI is therefore kept auth-enabled using the chart-generated secret;
+  # this is harmless because GMS runs with auth disabled and simply ignores the
+  # system token. extraEnvs are appended after the chart env list, so the
+  # duplicate METADATA_SERVICE_AUTH_ENABLED entry overrides the template one.
   extraEnvs:
+    - name: METADATA_SERVICE_AUTH_ENABLED
+      value: "true"
     - name: DATAHUB_SYSTEM_CLIENT_ID
       value: "__datahub_system"
     - name: DATAHUB_SYSTEM_CLIENT_SECRET
-      value: "auth-disabled"
+      valueFrom:
+        secretKeyRef:
+          name: datahub-auth-secrets
+          key: system_client_secret
     - name: DATAHUB_TOKEN_SERVICE_SIGNING_KEY
-      value: "velura-auth-disabled-signing-key-00"
+      valueFrom:
+        secretKeyRef:
+          name: datahub-auth-secrets
+          key: token_service_signing_key
     - name: DATAHUB_TOKEN_SERVICE_SALT
-      value: "velura-auth-disabled-salt-0000000000"
+      valueFrom:
+        secretKeyRef:
+          name: datahub-auth-secrets
+          key: token_service_salt
