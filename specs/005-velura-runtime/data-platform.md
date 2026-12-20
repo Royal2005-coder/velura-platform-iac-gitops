@@ -287,15 +287,20 @@ new-project onboarding steps and gap register.
 - Verified: pod 1/1 Running, `GET /subjects` -> 8 subjects, `/config` ->
   `{"compatibilityLevel":"BACKWARD"}`.
 - Contracts live in git: `k8s/streaming-data/schemas/<subject>.json` (8 JSON
-  Schemas, ids 1-8): `velura.bank.transactions-value`,
+  Schemas, live registry version 2 / ids 9-16; the initial imperative
+  registration v1 was removed after the GitOps Job re-registered the exported
+  files): `velura.bank.transactions-value`,
   `velura.bank.transactions.enriched-value`, `velura.fraud.alerts-value`,
   `velura.fraud.cases-value`, `velura.feast.online-push-value`,
   `velura.app.events-value`, `velura.ato.alerts.cep-value`, `velura.dlq-value`.
   Kustomize generates ConfigMap `schema-registry-schemas` and Job
   `schema-registry-register` (`k8s/streaming-data/register-schema.sh`, same
-  signed image, idempotent POST to `/subjects/<subject>/versions`). After a
-  schema change: `kubectl -n streaming-data delete job schema-registry-register`
-  so Flux re-creates and re-runs it.
+  signed image, idempotent POST to `/subjects/<subject>/versions`); the Job
+  completed (`Complete 1/1`, logs `registered <subject> -> {"id":N}`) and the
+  container needs `runAsNonRoot: true` at container level for Kyverno
+  `velura-pod-security-nonroot`. After a schema change:
+  `kubectl -n streaming-data delete job schema-registry-register` so Flux
+  re-creates and re-runs it.
 
 ### KFP 7-step banking pipeline `velura_bank_fraud_train` — unblocked and succeeded
 - Code in `simulation/kfp/` (`pipeline_bank_fraud.py`, `banking_ml/` library,
