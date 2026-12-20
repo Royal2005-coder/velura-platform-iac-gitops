@@ -35,6 +35,8 @@ metadata:
   name: velura-streaming-data
   namespace: flux-data-platform
 spec:
+  # Re-homed to per-component Kustomizations; Orphan prevents resource deletion on removal.
+  deletionPolicy: Orphan
   dependsOn:
     - name: velura-streaming-operator
   interval: 2m0s
@@ -52,6 +54,8 @@ metadata:
   name: velura-data-platform
   namespace: flux-data-platform
 spec:
+  # Re-homed to per-component Kustomizations; Orphan prevents resource deletion on removal.
+  deletionPolicy: Orphan
   interval: 2m0s
   retryInterval: 1m0s
   path: ./k8s/clusters/velura/overlays/data-platform
