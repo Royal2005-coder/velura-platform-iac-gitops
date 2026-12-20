@@ -194,5 +194,5 @@ dags:
   - id: velura_bankops_health
     schedule: "0 * * * *"
     owner: data-platform
-    source: k8s/data-platform/02-airflow.yaml
+    source: airflow/dags/velura_bankops_health.py
     description: BankOps/replay health checks (existing DAG in ConfigMap airflow-dags).
