@@ -31,10 +31,16 @@ jobs:
       - name: Install kustomize, kubeconform, terraform
         run: |
           set -euo pipefail
-          curl -sSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.5.0/kustomize_v5.5.0_linux_amd64.tar.gz" | sudo tar -xz -C /usr/local/bin kustomize
-          curl -sSL "https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz" | sudo tar -xz -C /usr/local/bin kubeconform
-          curl -sSL "https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip" -o /tmp/tf.zip
+          fetch() { curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors --connect-timeout 15 -o "$2" "$1"; }
+          fetch "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.5.0/kustomize_v5.5.0_linux_amd64.tar.gz" /tmp/kustomize.tgz
+          sudo tar -xzf /tmp/kustomize.tgz -C /usr/local/bin kustomize
+          fetch "https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz" /tmp/kubeconform.tgz
+          sudo tar -xzf /tmp/kubeconform.tgz -C /usr/local/bin kubeconform
+          fetch "https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip" /tmp/tf.zip
           sudo unzip -q /tmp/tf.zip -d /usr/local/bin
+          kustomize version
+          kubeconform -v
+          terraform version | head -1
 
       - name: Build data-platform overlay
         run: kustomize build k8s/clusters/velura/overlays/data-platform > /tmp/data-platform.yaml

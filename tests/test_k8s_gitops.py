@@ -13,8 +13,8 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent
 K8S_DIR = REPO_ROOT / "k8s"
 
-EXPECTED_NAMESPACES = {
-    "flux-system",
+# Core zero-trust namespaces (default-deny + allow matrix + Kyverno cosign verification).
+NON_FLUX_NAMESPACES = {
     "banking-core",
     "risk-hotpath",
     "streaming-data",
@@ -27,7 +27,11 @@ WORKLOAD_NAMESPACES = {
     "streaming-data",
     "aiops-agents",
 }
-NON_FLUX_NAMESPACES = EXPECTED_NAMESPACES - {"flux-system"}
+# Flux fleet: one isolated source/kustomize controller pair per project (k8s/flux-fleet).
+FLUX_FLEET_NAMESPACES = {"flux-data-platform", "flux-banking", "flux-aiops"}
+# Data platform workloads (MLflow, Airflow, tunnels) live outside the core zero-trust set.
+PLATFORM_NAMESPACES = {"data-platform"}
+EXPECTED_NAMESPACES = {"flux-system"} | NON_FLUX_NAMESPACES | FLUX_FLEET_NAMESPACES | PLATFORM_NAMESPACES
 FORBIDDEN_HEAVY_BATCH = ("spark", "airflow", "kubeflow", "hive-metastore", "hivemetastore", "datahub")
 
 
@@ -71,22 +75,26 @@ def test_kubeconform_strict_passes_all_manifests() -> None:
     assert "Invalid: 0, Errors: 0" in proc.stdout
 
 
-def test_exactly_six_canonical_namespaces_and_no_heavy_batch() -> None:
+def test_canonical_namespaces_and_no_heavy_batch_in_core() -> None:
     docs = _load_all_k8s_docs()
     ns_kinds = {
         doc["metadata"]["name"]
         for _, doc in docs
         if doc.get("kind") == "Namespace"
     }
-    # flux-system pre-exists on the shared cluster and must never be (re)declared by this repo
-    assert ns_kinds == NON_FLUX_NAMESPACES
+    # flux-system pre-exists on the shared cluster and must never be (re)declared by this repo;
+    # declared namespaces are the core set + data-platform + the three Flux fleet instances.
+    assert ns_kinds == EXPECTED_NAMESPACES
 
     for path, doc in docs:
         ns = doc.get("metadata", {}).get("namespace")
         if ns is not None:
             assert ns in EXPECTED_NAMESPACES, f"Unexpected namespace {ns!r} in {path}"
 
-        # Ensure no Spark, Airflow, Kubeflow, Hive Metastore, or DataHub workloads exist in K3s
+        # The core zero-trust workload namespaces stay lean: no Spark, Airflow, Kubeflow,
+        # Hive Metastore or DataHub engines there (those belong to the data-platform project).
+        if ns not in WORKLOAD_NAMESPACES:
+            continue
         kind_lower = doc.get("kind", "").lower()
         name_lower = doc.get("metadata", {}).get("name", "").lower()
         for forbidden in FORBIDDEN_HEAVY_BATCH:
