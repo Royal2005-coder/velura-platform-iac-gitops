@@ -87,11 +87,32 @@ data:
     <configuration>
       <property>
         <name>hive.metastore.warehouse.dir</name>
-        <value>s3://lakehouse/warehouse</value>
+        <value>s3a://lakehouse/warehouse</value>
       </property>
       <property>
         <name>metastore.warehouse.dir</name>
-        <value>s3://lakehouse/warehouse</value>
+        <value>s3a://lakehouse/warehouse</value>
+      </property>
+      <!-- Hadoop S3A (hadoop-aws 3.1.0 ships in $HADOOP_HOME/share/hadoop/tools/lib) -->
+      <property>
+        <name>fs.s3a.impl</name>
+        <value>org.apache.hadoop.fs.s3a.S3AFileSystem</value>
+      </property>
+      <property>
+        <name>fs.s3a.endpoint</name>
+        <value>http://s3-service.storage.svc.cluster.local:9000</value>
+      </property>
+      <property>
+        <name>fs.s3a.path.style.access</name>
+        <value>true</value>
+      </property>
+      <property>
+        <name>fs.s3a.connection.ssl.enabled</name>
+        <value>false</value>
+      </property>
+      <property>
+        <name>fs.s3a.aws.credentials.provider</name>
+        <value>org.apache.hadoop.fs.s3a.EnvironmentVariableCredentialsProvider</value>
       </property>
     </configuration>
 ---
@@ -129,6 +150,11 @@ spec:
             - {name: DB_DRIVER, value: postgres}
             - {name: IS_RESUME, value: "true"}
             - {name: HADOOP_HEAPSIZE, value: "512"}
+            - {name: HADOOP_CLASSPATH, value: "/opt/hadoop/share/hadoop/tools/lib/*"}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: s3-access-key}}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: s3-secret-key}}
             - name: POSTGRES_PASSWORD
               valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: postgres-password}}
             - name: SERVICE_OPTS
@@ -370,6 +396,12 @@ spec:
             matchLabels: {app: hive-metastore-postgres}
       ports:
         - {protocol: TCP, port: 5432}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: storage
+      ports:
+        - {protocol: TCP, port: 9000}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
