@@ -65,8 +65,7 @@ data:
 
 
     DDL = [
-        "CREATE SCHEMA IF NOT EXISTS lakehouse.banking "
-        "WITH (location = 's3://lakehouse/warehouse/banking')",
+        "CREATE SCHEMA IF NOT EXISTS lakehouse.banking",
         "CREATE TABLE IF NOT EXISTS lakehouse.banking.stg_transactions ("
         "transaction_id varchar, card_id varchar, customer_id varchar, merchant_id varchar, "
         "txn_ts timestamp(6), txn_date date, amount_vnd double, channel varchar, currency varchar, "

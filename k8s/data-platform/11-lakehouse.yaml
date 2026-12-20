@@ -75,6 +75,26 @@ spec:
   selector: {app: hive-metastore-postgres}
   ports: [{name: pg, port: 5432, targetPort: 5432}]
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hive-metastore-site
+  namespace: data-platform
+  labels: {app.kubernetes.io/part-of: velura-data-platform}
+data:
+  hive-site.xml: |
+    <?xml version="1.0" encoding="UTF-8"?>
+    <configuration>
+      <property>
+        <name>hive.metastore.warehouse.dir</name>
+        <value>s3://lakehouse/warehouse</value>
+      </property>
+      <property>
+        <name>metastore.warehouse.dir</name>
+        <value>s3://lakehouse/warehouse</value>
+      </property>
+    </configuration>
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -111,7 +131,7 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: postgres-password}}
             - name: SERVICE_OPTS
-              value: "-Djavax.jdo.option.ConnectionDriverName=org.postgresql.Driver -Djavax.jdo.option.ConnectionURL=jdbc:postgresql://hive-metastore-postgres.data-platform.svc.cluster.local:5432/metastore -Djavax.jdo.option.ConnectionUserName=hive -Djavax.jdo.option.ConnectionPassword=$(POSTGRES_PASSWORD) -Dhive.metastore.warehouse.dir=s3a://lakehouse/warehouse"
+              value: "-Djavax.jdo.option.ConnectionDriverName=org.postgresql.Driver -Djavax.jdo.option.ConnectionURL=jdbc:postgresql://hive-metastore-postgres.data-platform.svc.cluster.local:5432/metastore -Djavax.jdo.option.ConnectionUserName=hive -Djavax.jdo.option.ConnectionPassword=$(POSTGRES_PASSWORD)"
           ports: [{name: thrift, containerPort: 9083}]
           startupProbe:
             tcpSocket: {port: 9083}
@@ -130,11 +150,14 @@ spec:
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
             - {name: logs, mountPath: /opt/hive/logs}
+            - {name: site, mountPath: /opt/hive/conf/hive-site.xml, subPath: hive-site.xml, readOnly: true}
       volumes:
         - name: tmp
           emptyDir: {}
         - name: logs
           emptyDir: {}
+        - name: site
+          configMap: {name: hive-metastore-site}
 ---
 apiVersion: v1
 kind: Service
