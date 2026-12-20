@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           for ov in data-platform-core data-platform-airflow data-platform-mlflow data-platform-kfp data-platform-backup data-platform-catalog data-platform-datahub-sync streaming-kafka streaming-schema-registry; do
-            kustomize build "k8s/clusters/velura/overlays/$ov" > "/tmp/ov-$ov.yaml"
+            kustomize build --load-restrictor LoadRestrictionsNone "k8s/clusters/velura/overlays/$ov" > "/tmp/ov-$ov.yaml"
             kubeconform -strict -ignore-missing-schemas -summary "/tmp/ov-$ov.yaml"
           done
 
