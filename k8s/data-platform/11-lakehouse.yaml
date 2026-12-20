@@ -91,6 +91,7 @@ spec:
       labels: {app: hive-metastore}
     spec:
       automountServiceAccountToken: false
+      imagePullSecrets: [{name: ghcr-pull}]
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -159,7 +160,6 @@ data:
     query.max-memory=800MB
     query.max-memory-per-node=800MB
     query.max-total-memory=1100MB
-    shutdown.graceful=false
   node.properties: |
     node.environment=production
     node.id=velura-trino-1

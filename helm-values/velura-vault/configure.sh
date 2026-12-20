@@ -13,7 +13,7 @@ role() {
 }
 role banking-core banking-core/iso8583 banking-core/webhooks banking-core/cnpg aws/barman-pitr
 role risk-hotpath risk-hotpath/redis risk-hotpath/journal
-role streaming-data aws/outbox-shipper data-platform/lakehouse
+role streaming-data aws/outbox-shipper data-platform/lakehouse data-platform/ghcr-pull
 role aiops-agents aiops-agents/langfuse aiops-agents/llm-shared aws/evidence-readonly
 role data-platform data-platform/airflow data-platform/ghcr-pull data-platform/lakehouse
 role datahub datahub/admin datahub/ghcr-pull

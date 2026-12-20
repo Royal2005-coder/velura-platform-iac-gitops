@@ -31,6 +31,31 @@ spec:
         key: data-platform/lakehouse
         property: s3-secret-key
 ---
+# Private GHCR pull secret (dockerconfigjson) for the Kafka Connect worker image.
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: ghcr-pull
+  namespace: streaming-data
+spec:
+  refreshInterval: 15m
+  secretStoreRef:
+    name: velura-streaming-data
+    kind: ClusterSecretStore
+  target:
+    name: ghcr-pull
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      type: kubernetes.io/dockerconfigjson
+      data:
+        .dockerconfigjson: "{{ .dockerconfigjson }}"
+  data:
+    - secretKey: dockerconfigjson
+      remoteRef:
+        key: data-platform/ghcr-pull
+        property: dockerconfigjson
+---
 apiVersion: kafka.strimzi.io/v1beta2
 kind: KafkaTopic
 metadata:
@@ -62,7 +87,6 @@ spec:
   replicas: 1
   image: ghcr.io/royal2005-coder/velura-kafka-connect-iceberg:1.6.1
   bootstrapServers: velura-kafka-kafka-bootstrap:9092
-  groupId: velura-iceberg-sink
   configStorageTopic: velura-iceberg-sink-configs
   offsetStorageTopic: velura-iceberg-sink-offsets
   statusStorageTopic: velura-iceberg-sink-status
@@ -99,6 +123,8 @@ spec:
       memory: 1280Mi
   template:
     pod:
+      imagePullSecrets:
+        - name: ghcr-pull
       securityContext:
         runAsNonRoot: true
         seccompProfile:
