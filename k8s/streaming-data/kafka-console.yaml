@@ -1,0 +1,150 @@
+# Redpanda Console (github.com/redpanda-data/console) for the Strimzi Kafka
+# cluster. Pinned image digest verified on 2026-12-20. Console talks to the
+# KRaft bootstrap, Schema Registry and the Iceberg Connect REST API, so the
+# whole streaming path can be debugged from one UI (topics, messages,
+# consumer groups, schemas, connectors, offsets/lag).
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-console
+  namespace: streaming-data
+  labels:
+    app: kafka-console
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  type: ClusterIP
+  selector:
+    app: kafka-console
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-console
+  namespace: streaming-data
+  labels:
+    app: kafka-console
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka-console
+  template:
+    metadata:
+      labels:
+        app: kafka-console
+        app.kubernetes.io/part-of: velura-data-platform
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: console
+          image: docker.redpanda.com/redpandadata/console@sha256:da36b5c659d0dfb61e838787bd7722d9389da900b2f5c274ccb40aec69be7fdc
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: KAFKA_BROKERS
+              value: velura-kafka-kafka-bootstrap.streaming-data.svc.cluster.local:9092
+            - name: SCHEMA_REGISTRY_ENABLED
+              value: "true"
+            - name: SCHEMA_REGISTRY_URLS
+              value: http://schema-registry.streaming-data.svc.cluster.local:8081
+            - name: KAFKA_CONNECT_ENABLED
+              value: "true"
+            - name: KAFKA_CONNECT_CLUSTERS
+              value: '{"velura-iceberg-sink":{"url":"http://velura-iceberg-sink-connect-api.streaming-data.svc.cluster.local:8083"}}'
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 100
+            runAsGroup: 101
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+---
+# Default-deny in streaming-data: explicit allow-list for the Kafka UI.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-console-access
+  namespace: streaming-data
+  labels:
+    app: kafka-console
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  podSelector:
+    matchLabels:
+      app: kafka-console
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data-platform
+          podSelector:
+            matchLabels:
+              app: oauth2-proxy-kafka-console
+      ports:
+        - port: 8080
+          protocol: TCP
+  egress:
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+    - ports:
+        - port: 9092
+          protocol: TCP
+        - port: 9091
+          protocol: TCP
+        - port: 8081
+          protocol: TCP
+        - port: 8083
+          protocol: TCP
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: streaming-data

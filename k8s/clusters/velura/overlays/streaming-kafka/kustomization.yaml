@@ -8,6 +8,8 @@ kind: Kustomization
 resources:
   - ../../../../streaming-data/kafka-cluster.yaml
   - ../../../../streaming-data/aws-emulator-host.yaml
+  # Redpanda Console: Kafka UI (topics/messages/consumer groups/schemas/connectors).
+  - ../../../../streaming-data/kafka-console.yaml
   - ../../../../streaming-data/flink-cep.yaml
   # KafkaTopic CRs generated from contracts/banking.yaml (single source of truth
   # for topic partitions/replicas/retention/schema; drift is caught by

@@ -9,6 +9,8 @@ resources:
   - 02-airflow.yaml
   - 03-tunnel-egress.yaml
   - 04-oauth2-proxy.yaml
+  # Keycloak SSO gate for the Redpanda Console Kafka UI.
+  - 14-kafka-console-auth.yaml
   - 05-cloudflared-tunnel.yaml
   - 06-kubeflow-mlflow-alias.yaml
   - 07-kfp-train-schedule.yaml

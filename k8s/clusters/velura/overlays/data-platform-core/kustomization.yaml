@@ -7,5 +7,7 @@ resources:
   - ../../../../data-platform/00-namespace.yaml
   - ../../../../data-platform/03-tunnel-egress.yaml
   - ../../../../data-platform/04-oauth2-proxy.yaml
+  # Keycloak SSO gate for the Redpanda Console Kafka UI.
+  - ../../../../data-platform/14-kafka-console-auth.yaml
   - ../../../../data-platform/05-cloudflared-tunnel.yaml
   - ../../../../data-platform/10-external-secrets.yaml

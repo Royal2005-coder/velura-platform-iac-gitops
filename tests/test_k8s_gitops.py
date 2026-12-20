@@ -564,3 +564,27 @@ def test_psa_enforce_ml_namespaces_and_workloads() -> None:
     assert "./k8s/clusters/velura/overlays/psa-workloads" in syncs
     sim = (REPO_ROOT / "simulation/db/databases.yaml").read_text(encoding="utf-8")
     assert "capabilities: {drop: [\"ALL\"]}" in sim
+
+
+def test_redpanda_console_kafka_ui() -> None:
+    # Redpanda Console gives one UI for topics/messages/consumer groups,
+    # schema registry and the Iceberg Kafka Connect REST API.
+    console = (REPO_ROOT / "k8s/streaming-data/kafka-console.yaml").read_text(encoding="utf-8")
+    assert "name: kafka-console" in console
+    assert "namespace: streaming-data" in console
+    assert "docker.redpanda.com/redpandadata/console@sha256:" in console
+    assert "KAFKA_BROKERS" in console
+    assert "SCHEMA_REGISTRY_URLS" in console
+    assert "KAFKA_CONNECT_CLUSTERS" in console
+    assert "allowPrivilegeEscalation: false" in console
+    assert 'drop: ["ALL"]' in console
+    overlay = (REPO_ROOT / "k8s/clusters/velura/overlays/streaming-kafka/kustomization.yaml").read_text(encoding="utf-8")
+    assert "kafka-console.yaml" in overlay
+    auth = (REPO_ROOT / "k8s/data-platform/14-kafka-console-auth.yaml").read_text(encoding="utf-8")
+    assert "name: oauth2-proxy-kafka-console" in auth
+    assert "--allowed-role=developer" in auth
+    assert "https://kafka.royalai.dev/oauth2/callback" in auth
+    proxies = (REPO_ROOT / "k8s/data-platform/04-oauth2-proxy.yaml").read_text(encoding="utf-8")
+    assert "oauth2-proxy-kafka-console" in proxies
+    core = (REPO_ROOT / "k8s/clusters/velura/overlays/data-platform-core/kustomization.yaml").read_text(encoding="utf-8")
+    assert "14-kafka-console-auth.yaml" in core

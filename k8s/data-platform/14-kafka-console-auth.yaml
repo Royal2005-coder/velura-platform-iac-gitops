@@ -1,0 +1,102 @@
+# Keycloak SSO gate for the Redpanda Kafka Console UI. Cloudflare tunnel
+# "velura-dataplatform" needs one remote ingress rule:
+#   kafka.royalai.dev -> http://oauth2-proxy-kafka-console.data-platform.svc:4180
+# (remote-managed tunnel config; tracked here as the deployment contract).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-kafka-console
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-kafka-console
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-kafka-console
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-kafka-console
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.8.1@sha256:d62e2d81c6f5048f652f67c302083be1272c181b971fad80e5a30ebe2b8b75d8
+          args:
+            - --provider=keycloak-oidc
+            - --client-id=oauth2-proxy
+            - --oidc-issuer-url=https://auth.royalai.dev/realms/velura
+            - --http-address=0.0.0.0:4180
+            - --upstream=http://kafka-console.streaming-data.svc.cluster.local:8080
+            - --redirect-url=https://kafka.royalai.dev/oauth2/callback
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --cookie-expire=24h
+            - --email-domain=*
+            - --allowed-role=developer
+            - --pass-basic-auth=false
+            - --pass-access-token=false
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          env:
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: oauth2-proxy-platform-credentials
+                  key: client-secret
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: oauth2-proxy-platform-credentials
+                  key: cookie-secret
+          ports:
+            - name: http
+              containerPort: 4180
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 4180
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 4180
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-kafka-console
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-kafka-console
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  selector:
+    app: oauth2-proxy-kafka-console
+  ports:
+    - name: http
+      port: 4180
+      targetPort: 4180
+      protocol: TCP

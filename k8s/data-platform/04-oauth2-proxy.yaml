@@ -22,6 +22,7 @@ spec:
       - oauth2-proxy-mlflow
       - oauth2-proxy-kubeflow
       - oauth2-proxy-datahub
+      - oauth2-proxy-kafka-console
   policyTypes:
   - Ingress
   - Egress
@@ -59,6 +60,17 @@ spec:
       protocol: TCP
     to:
     - podSelector: {}
+  # Redpanda Console Kafka UI in streaming-data.
+  - ports:
+    - port: 8080
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: streaming-data
+      podSelector:
+        matchLabels:
+          app: kafka-console
   - ports:
     - port: 3000
       protocol: TCP
