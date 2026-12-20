@@ -6,18 +6,72 @@ metadata:
   labels:
     app: redis
 spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: redis
+  strategy:
+    type: Recreate
   template:
+    metadata:
+      labels:
+        app: redis
     spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - 'printf ''requirepass %s\n'' "$REDIS_PASSWORD" | redis-server - --maxmemory
+          112mb --maxmemory-policy noeviction --save ''''
+
+          '
+        command:
+        - sh
+        - -ec
+        env:
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: REDIS_PASSWORD
+              name: replay-db
+        image: redis:7-alpine
+        imagePullPolicy: IfNotPresent
+        name: redis
+        readinessProbe:
+          exec:
+            command:
+            - sh
+            - -ec
+            - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -qx PONG
+          failureThreshold: 3
+          periodSeconds: 5
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            cpu: 500m
+            memory: 192Mi
+          requests:
+            cpu: 50m
+            memory: 64Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020
+      restartPolicy: Always
+      schedulerName: default-scheduler
       securityContext:
         runAsNonRoot: true
         runAsUser: 999
         seccompProfile:
           type: RuntimeDefault
-      containers:
-        - name: redis
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: ["ALL"]
-            seccompProfile:
-              type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
