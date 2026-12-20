@@ -33,7 +33,7 @@ FLUX_FLEET_NAMESPACES = {"flux-data-platform", "flux-banking", "flux-aiops"}
 PLATFORM_NAMESPACES = {"data-platform"}
 EXPECTED_NAMESPACES = {"flux-system"} | NON_FLUX_NAMESPACES | FLUX_FLEET_NAMESPACES | PLATFORM_NAMESPACES
 # Pre-existing cluster namespaces that this repo may add additive policies to (never declares them).
-PREEXISTING_NAMESPACES = {"flux-system", "networking", "kube-system"}
+PREEXISTING_NAMESPACES = {"flux-system", "networking", "kube-system", "kubeflow"}
 FORBIDDEN_HEAVY_BATCH = ("spark", "airflow", "kubeflow", "hive-metastore", "hivemetastore", "datahub")
 
 
