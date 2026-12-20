@@ -37,7 +37,7 @@ jobs:
           fetch "https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz" /tmp/kubeconform.tgz
           sudo tar -xzf /tmp/kubeconform.tgz -C /usr/local/bin kubeconform
           fetch "https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip" /tmp/tf.zip
-          sudo unzip -q /tmp/tf.zip -d /usr/local/bin
+          sudo unzip -qo /tmp/tf.zip terraform -d /usr/local/bin
           kustomize version
           kubeconform -v
           terraform version | head -1

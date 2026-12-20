@@ -84,7 +84,7 @@ def test_canonical_namespaces_and_no_heavy_batch_in_core() -> None:
     }
     # flux-system pre-exists on the shared cluster and must never be (re)declared by this repo;
     # declared namespaces are the core set + data-platform + the three Flux fleet instances.
-    assert ns_kinds == EXPECTED_NAMESPACES
+    assert ns_kinds == EXPECTED_NAMESPACES - {"flux-system"}
 
     for path, doc in docs:
         ns = doc.get("metadata", {}).get("namespace")
