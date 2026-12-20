@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# MLflow tracking/model registry and the in-cluster mlflow alias Service used by
+# Kubeflow pipelines in namespace kubeflow.
+resources:
+  - ../../../../data-platform/01-mlflow.yaml
+  - ../../../../data-platform/06-kubeflow-mlflow-alias.yaml

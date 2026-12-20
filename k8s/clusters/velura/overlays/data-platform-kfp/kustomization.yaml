@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Kubeflow Pipelines weekly bank-fraud training CronJob + pipeline script.
+resources:
+  - ../../../../data-platform/07-kfp-train-schedule.yaml
+configMapGenerator:
+  - name: kfp-pipeline-script
+    namespace: kubeflow
+    files:
+      - kfp/pipeline_bank_fraud.py=../../../../data-platform/kfp/pipeline_bank_fraud.py
+generatorOptions:
+  disableNameSuffixHash: true

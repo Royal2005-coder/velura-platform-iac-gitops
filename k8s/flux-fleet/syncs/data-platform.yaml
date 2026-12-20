@@ -13,6 +13,13 @@ spec:
 # Each project has its own GitRepository + source-controller, so a broken source
 # or reconcile in one project cannot block another. No dependsOn on foundation
 # Kustomizations: transient failures are retried via retryInterval.
+#
+# Per-component Kustomizations: all run as serviceAccountName flux-data-platform
+# (least-privilege ClusterRole in k8s/flux-fleet/tenants/data-platform.yaml).
+# Splitting per component means a bad Airflow/DAG change cannot block MLflow,
+# the DataHub catalog, or Kafka; each reconciles independently.
+---
+# Strimzi Kafka operator (CRDs + operator Deployment) in namespace streaming-data.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -29,36 +36,165 @@ spec:
     kind: GitRepository
     name: velura-platform
 ---
+# Kafka (Strimzi 0.43, 3 KRaft brokers + node pool), aws-emulator-host alias,
+# Flink CEP config. KafkaTopic CRs come from contracts/generated/kafka-topics.yaml.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: velura-streaming-data
+  name: velura-kafka
   namespace: flux-data-platform
 spec:
-  # Re-homed to per-component Kustomizations; Orphan prevents resource deletion on removal.
-  deletionPolicy: Orphan
   dependsOn:
     - name: velura-streaming-operator
   interval: 2m0s
   retryInterval: 1m0s
-  path: ./k8s/clusters/velura/overlays/streaming-data
+  path: ./k8s/clusters/velura/overlays/streaming-kafka
   prune: true
   serviceAccountName: flux-data-platform
   sourceRef:
     kind: GitRepository
     name: velura-platform
 ---
+# Confluent Schema Registry + JSON schema registration Job.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: velura-data-platform
+  name: velura-schema-registry
   namespace: flux-data-platform
 spec:
-  # Re-homed to per-component Kustomizations; Orphan prevents resource deletion on removal.
-  deletionPolicy: Orphan
+  dependsOn:
+    - name: velura-kafka
   interval: 2m0s
   retryInterval: 1m0s
-  path: ./k8s/clusters/velura/overlays/data-platform
+  path: ./k8s/clusters/velura/overlays/streaming-schema-registry
+  prune: true
+  serviceAccountName: flux-data-platform
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+# Data-platform shared foundation: namespace, Cloudflare tunnel connector,
+# oauth2-proxy edge SSO, ExternalSecrets (airflow-secrets, ghcr-pull,
+# datahub-admin-credentials, alertmanager-config).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-data-platform-core
+  namespace: flux-data-platform
+spec:
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/data-platform-core
+  prune: true
+  serviceAccountName: flux-data-platform
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+# Airflow (webserver + scheduler + LocalExecutor + Postgres). DAGs are pulled
+# from airflow/dags/ in this repository by the git-sync-dags sidecar.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-data-platform-airflow
+  namespace: flux-data-platform
+spec:
+  dependsOn:
+    - name: velura-data-platform-core
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/data-platform-airflow
+  prune: true
+  serviceAccountName: flux-data-platform
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+# MLflow tracking/model registry + kubeflow mlflow alias Service.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-data-platform-mlflow
+  namespace: flux-data-platform
+spec:
+  dependsOn:
+    - name: velura-data-platform-core
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/data-platform-mlflow
+  prune: true
+  serviceAccountName: flux-data-platform
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+# Kubeflow Pipelines weekly bank-fraud training CronJob + pipeline script ConfigMap.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-data-platform-kfp
+  namespace: flux-data-platform
+spec:
+  dependsOn:
+    - name: velura-data-platform-core
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/data-platform-kfp
+  prune: true
+  serviceAccountName: flux-data-platform
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+# Data-platform backup CronJobs (MLflow artifacts, model registry, etc.).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-data-platform-backup
+  namespace: flux-data-platform
+spec:
+  dependsOn:
+    - name: velura-data-platform-core
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/data-platform-backup
+  prune: true
+  serviceAccountName: flux-data-platform
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+# DataHub catalog (GMS + frontend-react + OpenSearch + MySQL + Kafka prerequisites).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-data-platform-catalog
+  namespace: flux-data-platform
+spec:
+  dependsOn:
+    - name: velura-data-platform-core
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/data-platform-catalog
+  prune: true
+  serviceAccountName: flux-data-platform
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+# DataHub catalog sync CronJob (lineage snapshot + Kafka topics + MLflow model).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-data-platform-datahub-sync
+  namespace: flux-data-platform
+spec:
+  dependsOn:
+    - name: velura-data-platform-core
+    - name: velura-data-platform-catalog
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/data-platform-datahub-sync
   prune: true
   serviceAccountName: flux-data-platform
   sourceRef:

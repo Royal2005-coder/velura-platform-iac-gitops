@@ -34,8 +34,19 @@ PLATFORM_NAMESPACES = {"data-platform"}
 EXPECTED_NAMESPACES = {"flux-system"} | NON_FLUX_NAMESPACES | FLUX_FLEET_NAMESPACES | PLATFORM_NAMESPACES
 # Pre-existing cluster namespaces that this repo may add additive policies to (never declares them).
 # `datahub` is created by the Helm chart (helm-values/datahub/namespace.yaml) and hosts the
-# DataHub catalog sync CronJob (k8s/data-platform/09-datahub-sync.yaml).
-PREEXISTING_NAMESPACES = {"flux-system", "networking", "kube-system", "kubeflow", "velura-sim", "velura-vault", "database", "datahub"}
+# DataHub catalog sync CronJob (k8s/data-platform/09-datahub-sync.yaml); `observability` is
+# the foundation observability namespace where the alertmanager-config ExternalSecret lives.
+PREEXISTING_NAMESPACES = {
+    "flux-system",
+    "networking",
+    "kube-system",
+    "kubeflow",
+    "velura-sim",
+    "velura-vault",
+    "database",
+    "datahub",
+    "observability",
+}
 FORBIDDEN_HEAVY_BATCH = ("spark", "airflow", "kubeflow", "hive-metastore", "hivemetastore", "datahub")
 
 
@@ -254,7 +265,14 @@ def test_kyverno_policies_and_eso_vault_secrets() -> None:
     stores = [doc for _, doc in docs if doc.get("kind") == "ClusterSecretStore"]
     assert stores and stores[0]["spec"]["provider"]["vault"]["server"].startswith("https://vault.")
     ext_secrets = [doc for _, doc in docs if doc.get("kind") == "ExternalSecret"]
-    assert {es["metadata"]["namespace"] for es in ext_secrets} == WORKLOAD_NAMESPACES
+    # Core zero-trust namespaces plus the data-platform project namespaces
+    # (data-platform, datahub) and the foundation observability namespace
+    # (alertmanager-config ExternalSecret added in k8s/data-platform/10-external-secrets.yaml).
+    assert {es["metadata"]["namespace"] for es in ext_secrets} == WORKLOAD_NAMESPACES | {
+        "data-platform",
+        "datahub",
+        "observability",
+    }
 
     banking_es = next(es for es in ext_secrets if es["metadata"]["namespace"] == "banking-core")
     banking_keys = {item["secretKey"] for item in banking_es["spec"]["data"]}
@@ -263,6 +281,29 @@ def test_kyverno_policies_and_eso_vault_secrets() -> None:
     aiops_es = next(es for es in ext_secrets if es["metadata"]["namespace"] == "aiops-agents")
     aiops_keys = {item["secretKey"] for item in aiops_es["spec"]["data"]}
     assert {"llm_base_url", "llm_api_key", "llm_model"}.issubset(aiops_keys)
+
+    # Data-platform secrets come from Vault through per-namespace stores; none of the
+    # manifests may inline literal secret values (only remoteRef data or templates).
+    for es in ext_secrets:
+        if es["metadata"]["namespace"] not in {"data-platform", "datahub", "observability"}:
+            continue
+        store = es["spec"]["secretStoreRef"]["name"]
+        assert store == f"velura-{es['metadata']['namespace']}"
+        for item in es["spec"]["data"]:
+            assert "remoteRef" in item and "value" not in item
+    by_ns_name = {(es["metadata"]["namespace"], es["metadata"]["name"]): es for es in ext_secrets}
+    assert {"admin-password", "postgres-password", "webserver-secret-key"} == {
+        i["secretKey"] for i in by_ns_name[("data-platform", "airflow-secrets")]["spec"]["data"]
+    }
+    assert {"username", "password", "email", "urn"} == {
+        i["secretKey"] for i in by_ns_name[("datahub", "datahub-admin-credentials")]["spec"]["data"]
+    }
+    assert {"alertmanager.yaml", "smtp-auth-password"} == {
+        i["secretKey"] for i in by_ns_name[("observability", "alertmanager-config")]["spec"]["data"]
+    }
+    assert by_ns_name[("data-platform", "ghcr-pull")]["spec"]["target"]["template"]["type"] == (
+        "kubernetes.io/dockerconfigjson"
+    )
 
 
 def test_cnpg_barman_canary_rtx4060_and_observability() -> None:

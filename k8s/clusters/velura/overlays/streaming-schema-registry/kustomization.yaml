@@ -1,0 +1,50 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Confluent Schema Registry (single replica on kubernet1) + the Job that
+# registers the JSON schemas from ./schemas/*.json.
+resources:
+  - ../../../../streaming-data/schema-registry.yaml
+  - ../../../../streaming-data/schema-registration-job.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: schema-registry-schemas
+    namespace: streaming-data
+    files:
+      - ../../../../streaming-data/schemas/velura.app.events-value.json
+      - ../../../../streaming-data/schemas/velura.ato.alerts.cep-value.json
+      - ../../../../streaming-data/schemas/velura.bank.transactions-value.json
+      - ../../../../streaming-data/schemas/velura.bank.transactions.enriched-value.json
+      - ../../../../streaming-data/schemas/velura.dlq-value.json
+      - ../../../../streaming-data/schemas/velura.feast.online-push-value.json
+      - ../../../../streaming-data/schemas/velura.fraud.alerts-value.json
+      - ../../../../streaming-data/schemas/velura.fraud.cases-value.json
+  - name: schema-register-script
+    namespace: streaming-data
+    files:
+      - register-schema.sh=../../../../streaming-data/register-schema.sh
+patches:
+  - target:
+      kind: Deployment
+      name: schema-registry
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+      - op: add
+        path: /spec/template/spec/affinity
+        value:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values:
+                        - kubernet1-optiplex-tower-plus-7020
+      - op: add
+        path: /spec/template/spec/dnsConfig
+        value:
+          options:
+            - name: ndots
+              value: "2"

@@ -1,0 +1,5 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Data-platform backup CronJobs (MLflow artifacts, model registry, etc.).
+resources:
+  - ../../../../data-platform/08-backup.yaml

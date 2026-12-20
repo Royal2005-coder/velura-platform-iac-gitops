@@ -1,6 +1,10 @@
-# Secret `airflow-secrets` is NOT stored in git (repo is public). It is created
-# imperatively in the cluster with keys: postgres-password, admin-password,
-# webserver-secret-key. See specs/005-velura-runtime/data-platform.md.
+# Secret `airflow-secrets` (keys: postgres-password, admin-password,
+# webserver-secret-key) is NOT stored in git (repo is public). It is synced from
+# Vault kv `velura/data-platform/airflow` by the ExternalSecret in
+# k8s/data-platform/10-external-secrets.yaml (ESO, namespace data-platform).
+#
+# DAGs are NOT embedded here: they live in airflow/dags/*.py at the repository
+# root and are pulled into the pod by the git-sync-dags sidecar.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -75,46 +79,6 @@ spec:
     requests:
       storage: 3Gi
 ---
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: airflow-dags
-  namespace: data-platform
-data:
-  velura_bankops_health.py: |
-    """Hourly BankOps dashboard freshness check."""
-    import json
-    import urllib.request
-    from datetime import datetime
-
-    from airflow import DAG
-    from airflow.operators.python import PythonOperator
-
-    def check_bankops():
-        req = urllib.request.Request(
-            "https://bankops.royalai.dev/metrics.json",
-            headers={"User-Agent": "velura-airflow/1.0", "Accept": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            data = json.load(resp)
-        missing = [k for k in ("replay", "batch", "stream", "feast", "bridge", "shadow") if k not in data]
-        if missing:
-            raise ValueError(f"missing metrics: {missing}")
-        if data["replay"].get("total", 0) <= 0:
-            raise ValueError("replay total is zero")
-        return {"replay_total": data["replay"]["total"], "shadow_candidate": data["shadow"].get("candidate")}
-
-    with DAG(
-        dag_id="velura_bankops_health",
-        description="Verify BankOps public aggregate metrics hourly",
-        schedule="0 * * * *",
-        start_date=datetime(2026, 12, 1),
-        catchup=False,
-        max_active_runs=1,
-        tags=["velura", "bankops"],
-    ) as dag:
-        PythonOperator(task_id="check_dashboard_metrics", python_callable=check_bankops)
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -162,7 +126,9 @@ spec:
             - {name: AIRFLOW_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: airflow-secrets, key: admin-password}}}
             - {name: AIRFLOW__CORE__EXECUTOR, value: LocalExecutor}
             - {name: AIRFLOW__CORE__LOAD_EXAMPLES, value: "False"}
-            - {name: AIRFLOW__CORE__DAGS_FOLDER, value: /opt/airflow/dags}
+            # DAGs come from this git repository via the git-sync-dags sidecar
+            # (airflow/dags/*.py at repo root, refreshed every 60s from main).
+            - {name: AIRFLOW__CORE__DAGS_FOLDER, value: /opt/airflow/dags/current/airflow/dags}
             - {name: AIRFLOW__LOGGING__BASE_LOG_FOLDER, value: /opt/airflow/logs}
             - {name: AIRFLOW__WEBSERVER__BASE_URL, value: https://airflow.royalai.dev}
             - {name: AIRFLOW__WEBSERVER__WORKERS, value: "1"}
@@ -195,11 +161,34 @@ spec:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
           volumeMounts:
-            - {name: dags, mountPath: /opt/airflow/dags/velura_bankops_health.py, subPath: velura_bankops_health.py, readOnly: true}
+            - {name: dags, mountPath: /opt/airflow/dags, readOnly: true}
             - {name: logs, mountPath: /opt/airflow/logs}
+        # DAG repository sync: clones the GitOps repo (public) and exposes the
+        # checkout at /opt/airflow/dags/current; DAG files live in airflow/dags/.
+        - name: git-sync-dags
+          image: registry.k8s.io/git-sync/git-sync:v4.3.0
+          args:
+            - --repo=https://github.com/Royal2005-coder/velura-platform-iac-gitops.git
+            - --ref=main
+            - --period=60s
+            - --depth=1
+            - --root=/opt/airflow/dags
+            - --link=current
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 50000
+            runAsGroup: 50000
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            seccompProfile: {type: RuntimeDefault}
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          volumeMounts:
+            - {name: dags, mountPath: /opt/airflow/dags}
       volumes:
         - name: dags
-          configMap: {name: airflow-dags}
+          emptyDir: {}
         - name: logs
           persistentVolumeClaim: {claimName: airflow-logs}
 ---

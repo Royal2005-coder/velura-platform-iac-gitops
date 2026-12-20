@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# DataHub catalog (GMS + frontend-react + OpenSearch + MySQL + Kafka via the
+# datahub-prerequisites Helm release).
+resources:
+  - ../../../../../helm-values/datahub
