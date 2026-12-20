@@ -127,6 +127,7 @@ spec:
           env:
             - {name: SERVICE_NAME, value: metastore}
             - {name: DB_DRIVER, value: postgres}
+            - {name: IS_RESUME, value: "true"}
             - {name: HADOOP_HEAPSIZE, value: "512"}
             - name: POSTGRES_PASSWORD
               valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: postgres-password}}
