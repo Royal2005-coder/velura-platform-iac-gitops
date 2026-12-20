@@ -15,6 +15,10 @@ Full YAML backups of every removed namespace were written on `kubernet1` to
 | `velura-staging` | `velura-admin/api/storefront` (0 replicas) | `ai-private-data` 20Gi | Flux Kustomization `velura-staging` already suspended |
 | `bi-dss` | `bi-dss-refresh` CronJob (suspended 60d), `bi-dss-build-v2` completed Job, netpol | `bi-dss-data` 20Gi | Old BI platform superseded by DataHub + Trino/dbt; Flux Kustomization `bi-dss` suspended (reversible) |
 
+The orphan `observability/drama-report` CronJob (every 5 minutes, calling the
+retired drama API) was suspended and its two failed Jobs deleted; no more
+`drama-report-*` pods are created.
+
 Also deleted the stale `v1beta1.metrics.k8s.io` APIService (metrics-server
 Deployment absent; discovery failure was blocking namespace finalization). It
 can be recreated if metrics-server is reintroduced.

@@ -54,7 +54,7 @@ metadata:
   namespace: streaming-data
   labels:
     app: kafka-console
-    app.kubernetes.io/part-of: velura-data-platform
+    app.kubernetes.io/part-of: velura
 spec:
   replicas: 1
   selector:
@@ -64,7 +64,7 @@ spec:
     metadata:
       labels:
         app: kafka-console
-        app.kubernetes.io/part-of: velura-data-platform
+        app.kubernetes.io/part-of: velura
     spec:
       automountServiceAccountToken: false
       volumes:
