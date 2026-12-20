@@ -5,11 +5,11 @@ param(
   [string]$KubeHost = 'kubernet1@100.88.131.77',
   [string]$KeyFile = (Join-Path $env:USERPROFILE '.ssh\id_ed25519_tailnet')
 )
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName System.Security
 
 $sshArgs = @('-T', '-o', 'ConnectTimeout=15', '-o', 'IdentitiesOnly=yes', '-i', $KeyFile, $KubeHost)
-function Remote([string]$cmd) { & ssh @sshArgs $cmd }
+function Remote([string]$cmd) { (& ssh @sshArgs $cmd 2>$null) -join "`n" }
 $K = '/usr/local/bin/kubectl'
 
 $dir = Join-Path $env:LOCALAPPDATA 'VeluraVault'
@@ -24,7 +24,8 @@ if ($LASTEXITCODE -ne 0 -or !$uid -or $uid -ne (Get-Content (Join-Path $dir 'nam
   throw 'Unexpected Vault namespace'
 }
 
-$seaweedB64 = (Remote "$K -n velura-sim get secret bankops-seaweed -o jsonpath={.data.config\.json}").Trim()
+$seaweedSecret = (Remote "$K -n velura-sim get secret bankops-seaweed -o json") | ConvertFrom-Json
+$seaweedB64 = $seaweedSecret.data.'config.json'
 $seaweed = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($seaweedB64)) | ConvertFrom-Json
 $cred = $seaweed.identities[0].credentials[0]
 if (!$cred.accessKey -or !$cred.secretKey) { throw 'Missing SeaweedFS credentials' }
@@ -44,6 +45,6 @@ $secret = [ordered]@{
 }
 $json = $secret | ConvertTo-Json -Depth 8 -Compress
 $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
-$payload | & ssh @sshArgs "base64 -d | $K apply -f -"
+$payload | & ssh @sshArgs "base64 -d | $K apply -f - 2>/dev/null"
 if ($LASTEXITCODE -ne 0) { throw 'Secret apply failed' }
 Write-Output 'applied velura-vault/vault-custody'

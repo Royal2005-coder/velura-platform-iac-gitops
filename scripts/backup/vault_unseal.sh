@@ -6,6 +6,12 @@ set -euo pipefail
 export VAULT_ADDR="${VAULT_ADDR:-https://vault.velura-vault.svc.cluster.local:8200}"
 export VAULT_CACERT="${VAULT_CACERT:-/tls/ca.crt}"
 
+# k3s network-policy ipset sync can lag a freshly started pod by ~1s.
+for i in $(seq 1 15); do
+  timeout 2 bash -c "exec 3<>/dev/tcp/vault.velura-vault.svc.cluster.local/8200" 2>/dev/null && break
+  sleep 1
+done
+
 status="$(vault status -format=json 2>/dev/null || true)"
 sealed="$(printf '%s' "$status" | python3 -c 'import json,sys
 try:

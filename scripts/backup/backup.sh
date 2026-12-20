@@ -9,6 +9,7 @@ export AWS_DEFAULT_REGION=us-east-1
 STAMP="${BACKUP_STAMP:-$(date -u +%Y%m%dT%H%M%SZ)}"
 PREFIX="${BACKUP_PREFIX:-backups/velura}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-7}"
+export S3_BUCKET="${S3_BUCKET:-bankops-delta}"
 WORK="/tmp/velura-backup-$STAMP"
 mkdir -p "$WORK"
 trap 'rm -rf "$WORK"' EXIT
@@ -17,10 +18,34 @@ cd "$WORK"
 
 log() { echo "[backup $STAMP] $*"; }
 
+# k3s network-policy ipset sync can lag a freshly started pod by ~1s; wait for TCP
+# reachability (and retry) instead of failing on the first refused connection.
+wait_tcp() { # host port
+  local host=$1 port=$2 i
+  for i in $(seq 1 30); do
+    if timeout 2 bash -c "exec 3<>/dev/tcp/$host/$port" 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  log "WARN: $host:$port not reachable after 30s"
+  return 1
+}
+
+retry() { # attempts cmd...
+  local n=$1; shift
+  local i
+  for i in $(seq 1 "$n"); do
+    "$@" && return 0
+    log "attempt $i/$n failed: $*"
+    sleep 2
+  done
+  return 1
+}
+
 pg_dump_to() { # name host port user password db
   local name=$1 host=$2 port=$3 user=$4 pass=$5 db=$6
   log "pg_dump $name: $db@$host:$port"
-  PGPASSWORD="$pass" pg_dump -h "$host" -p "$port" -U "$user" -d "$db" -Fc -Z 6 -f "$name.dump"
+  wait_tcp "$host" "$port" || true
+  PGPASSWORD="$pass" retry 4 pg_dump -h "$host" -p "$port" -U "$user" -d "$db" -Fc -Z 6 -f "$name.dump"
   sha256sum "$name.dump" >> SHA256SUMS
 }
 
@@ -33,14 +58,17 @@ pg_dump_to core-velura postgres.database.svc.cluster.local 5432 \
   "$PG_CORE_USER" "$PG_CORE_PASSWORD" velura
 
 log "mysqldump kfp-mysql (mlpipeline, cachedb, metadb)"
-mysqldump -h mysql.kubeflow.svc.cluster.local -P 3306 -u root \
+wait_tcp mysql.kubeflow.svc.cluster.local 3306 || true
+retry 4 mysqldump -h mysql.kubeflow.svc.cluster.local -P 3306 -u root \
   --single-transaction --quick --routines --triggers --databases mlpipeline cachedb metadb \
   > kfp-mysql.sql
 gzip -9 kfp-mysql.sql
 sha256sum kfp-mysql.sql.gz >> SHA256SUMS
 
 log "mirror MinIO lakehouse -> s3://$S3_BUCKET/$PREFIX/$STAMP/minio/lakehouse"
-$S3 sync-minio \
+wait_tcp minio-service.kubeflow.svc.cluster.local 9000 || true
+wait_tcp bankops-seaweed.velura-sim.svc.cluster.local 9000 || true
+retry 3 $S3 sync-minio \
   --src-endpoint http://minio-service.kubeflow.svc.cluster.local:9000 \
   --src-bucket lakehouse \
   --src-key "$S3_SRC_ACCESS_KEY" --src-secret "$S3_SRC_SECRET_KEY" \

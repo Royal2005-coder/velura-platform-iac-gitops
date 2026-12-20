@@ -8,6 +8,7 @@ export AWS_DEFAULT_REGION=us-east-1
 STAMP="${BACKUP_STAMP:-$(date -u +%Y%m%dT%H%M%SZ)}"
 PREFIX="${BACKUP_PREFIX:-backups/velura}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-7}"
+export S3_BUCKET="${S3_BUCKET:-bankops-delta}"
 WORK="/tmp/velura-mlflow-backup-$STAMP"
 mkdir -p "$WORK"
 trap 'rm -rf "$WORK"' EXIT

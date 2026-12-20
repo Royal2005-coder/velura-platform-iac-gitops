@@ -379,6 +379,6 @@ def test_backup_and_unseal_manifests() -> None:
         assert name in crons, name
         spec = crons[name]["spec"]["jobTemplate"]["spec"]["template"]["spec"]
         assert spec["securityContext"]["runAsNonRoot"] is True
-        assert spec["containers"][0]["image"] == "ghcr.io/royal2005-coder/velura-backup:1.0.0"
+        assert spec["containers"][0]["image"] == "ghcr.io/royal2005-coder/velura-backup:1.1.0"
         assert spec["containers"][0]["securityContext"]["allowPrivilegeEscalation"] is False
     assert "velura-bank-fraud-train" in crons

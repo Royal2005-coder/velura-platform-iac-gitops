@@ -4,7 +4,7 @@
 #   - velura-backup-mlflow (data-platform, 03:20): tar.gz of the MLflow PVC
 #   - vault-snapshot-backup (velura-vault, 02:10): Vault raft snapshot -> S3
 #   - vault-unseal (velura-vault, every minute): unseal only when sealed
-# All images are the signed ghcr.io/royal2005-coder/velura-backup:1.0.0 (scripts/backup).
+# All images are the signed ghcr.io/royal2005-coder/velura-backup:1.1.0 (scripts/backup).
 # Retention: BACKUP_RETENTION_DAYS=7 (pruned by s3.py). Restore runbook:
 # specs/005-velura-runtime/backup-restore.md.
 apiVersion: networking.k8s.io/v1
@@ -228,7 +228,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: backup
-              image: ghcr.io/royal2005-coder/velura-backup:1.0.0
+              image: ghcr.io/royal2005-coder/velura-backup:1.1.0
               command: ["/opt/backup/backup.sh"]
               envFrom:
                 - secretRef:
@@ -296,7 +296,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: backup
-              image: ghcr.io/royal2005-coder/velura-backup:1.0.0
+              image: ghcr.io/royal2005-coder/velura-backup:1.1.0
               command: ["/opt/backup/mlflow_backup.sh"]
               envFrom:
                 - secretRef:
@@ -372,7 +372,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: backup
-              image: ghcr.io/royal2005-coder/velura-backup:1.0.0
+              image: ghcr.io/royal2005-coder/velura-backup:1.1.0
               command: ["/opt/backup/vault_backup.sh"]
               envFrom:
                 - secretRef:
@@ -454,7 +454,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: unseal
-              image: ghcr.io/royal2005-coder/velura-backup:1.0.0
+              image: ghcr.io/royal2005-coder/velura-backup:1.1.0
               command: ["/opt/backup/vault_unseal.sh"]
               env:
                 - name: VAULT_ADDR
