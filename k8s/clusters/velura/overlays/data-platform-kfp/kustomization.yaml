@@ -7,6 +7,6 @@ configMapGenerator:
   - name: kfp-pipeline-script
     namespace: kubeflow
     files:
-      - kfp/pipeline_bank_fraud.py=../../../../data-platform/kfp/pipeline_bank_fraud.py
+      - pipeline_bank_fraud.py=../../../../data-platform/kfp/pipeline_bank_fraud.py
 generatorOptions:
   disableNameSuffixHash: true
