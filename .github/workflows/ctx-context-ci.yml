@@ -1,0 +1,38 @@
+name: ctx — Context-as-Code Gate
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ctx-gate:
+    # Context-as-code: decisions for gated paths travel in commit trailers.
+    # The ctx source is vendored from ba-ailab/tools/ctx (read-only upstream).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git blame and ctx reindex need full history
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Fetch decision notes
+        run: git fetch origin 'refs/notes/*:refs/notes/*' || true
+      - name: Build ctx from vendored source
+        run: make -C tools/ctx build
+      - name: Gate HEAD commit trailers
+        run: |
+          git log -1 --format=%B > /tmp/ctx-commit-msg
+          tools/ctx/bin/ctx gate -m /tmp/ctx-commit-msg
+      - name: Reindex decisions and compile context for key DataOps paths
+        run: |
+          tools/ctx/bin/ctx reindex
+          tools/ctx/bin/ctx for k8s/streaming-data/kafka-console.yaml -format yaml > /tmp/ctx-kafka-console.yaml
+          tools/ctx/bin/ctx for contracts/banking.yaml -format yaml > /tmp/ctx-contracts.yaml
+          tools/ctx/bin/ctx for k8s/data-platform/11-lakehouse.yaml -format yaml > /tmp/ctx-lakehouse.yaml
+          echo "== Kafka console decisions =="
+          head -20 /tmp/ctx-kafka-console.yaml

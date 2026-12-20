@@ -1,0 +1,10 @@
+# ctx context-as-code: gated paths where a wrong change is expensive.
+# Every commit touching these paths must carry a Decision/Reversible/Oracle
+# trailer (enforced by .github/workflows/ctx-context-ci.yml and the local
+# commit-msg hook installed by tools/ctx docs).
+k8s
+contracts
+helm-values
+observability
+tools/ctx
+.github/workflows

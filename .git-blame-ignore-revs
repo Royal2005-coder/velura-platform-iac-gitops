@@ -1,0 +1,2 @@
+# Mechanical reformat commits that must not own the decisions on surviving
+# lines. Add full 40-character SHAs here (ctx init configures git to honour it).
