@@ -504,3 +504,23 @@ def test_lakehouse_stack_and_pod_security_restricted() -> None:
     pod_spec = dbt["spec"]["jobTemplate"]["spec"]["template"]["spec"]
     assert pod_spec["initContainers"][0]["name"] == "git-sync"
     assert pod_spec["containers"][0]["image"].startswith("ghcr.io/royal2005-coder/velura-dbt-trino:")
+
+
+def test_observability_alert_rules_kustomization() -> None:
+    # The data-platform alert-rule ConfigMap is rendered by its own overlay and
+    # deployed by a dedicated Flux Kustomization owned by the data-platform project.
+    overlay = (
+        REPO_ROOT / "k8s/clusters/velura/overlays/observability-alert-rules/kustomization.yaml"
+    ).read_text(encoding="utf-8")
+    assert "../../../../../observability/alert-rules" in overlay
+    gen = (REPO_ROOT / "observability/alert-rules/kustomization.yaml").read_text(encoding="utf-8")
+    assert "name: velura-data-platform-alert-rules" in gen
+    assert "namespace: observability" in gen
+    assert "rules.yaml=velura-data-platform.yaml" in gen
+
+    syncs = (REPO_ROOT / "k8s/flux-fleet/syncs/data-platform.yaml").read_text(encoding="utf-8")
+    assert "name: velura-observability-alert-rules" in syncs
+    assert "./k8s/clusters/velura/overlays/observability-alert-rules" in syncs
+    tenants = (REPO_ROOT / "k8s/flux-fleet/tenants/data-platform.yaml").read_text(encoding="utf-8")
+    assert "name: velura-flux-data-platform-observability" in tenants
+    assert "namespace: observability" in tenants

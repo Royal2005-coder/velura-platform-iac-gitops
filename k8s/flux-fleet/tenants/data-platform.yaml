@@ -340,3 +340,19 @@ subjects:
   - kind: ServiceAccount
     name: flux-data-platform
     namespace: flux-data-platform
+---
+# The data-platform project owns the velura-data-platform alert-rules
+# ConfigMap in the observability namespace (velura-observability-alert-rules).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velura-flux-data-platform-observability
+  namespace: observability
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velura-flux-data-platform
+subjects:
+  - kind: ServiceAccount
+    name: flux-data-platform
+    namespace: flux-data-platform

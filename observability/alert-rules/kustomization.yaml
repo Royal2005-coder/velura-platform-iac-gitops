@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Deploy source for the data-platform vmalert rule group. Rendered as its own
+# ConfigMap (velura-data-platform-alert-rules) in the observability namespace by
+# the velura-observability-alert-rules Kustomization; scripts/alert-rules/check.py
+# and tests/test_alert_rules.py validate the same YAML in CI.
+configMapGenerator:
+  - name: velura-data-platform-alert-rules
+    namespace: observability
+    files:
+      - rules.yaml=velura-data-platform.yaml
+    options:
+      labels:
+        velura.io/managed-by: data-platform
+        velura.io/alert-rules: data-platform
+        app.kubernetes.io/part-of: velura-data-platform
+generatorOptions:
+  disableNameSuffixHash: true
