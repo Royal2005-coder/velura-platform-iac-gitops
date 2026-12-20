@@ -38,6 +38,7 @@ spec:
             - name: SCHEMA_REGISTRY_URL
               value: http://schema-registry.streaming-data.svc.cluster.local:8081
           securityContext:
+            runAsNonRoot: true
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
