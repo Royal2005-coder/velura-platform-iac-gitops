@@ -5,6 +5,7 @@ resources:
   - kube-prometheus-stack-helmrelease.yaml
   - coroot-ebpf.yaml
   - otel-collector.yaml
+  - kyverno-webhook-config.yaml
 configMapGenerator:
   - name: velura-sre-operational-health-dashboard
     namespace: observability-sec

@@ -1,0 +1,14 @@
+# Kyverno admission webhooks are scoped by the `kyverno` ConfigMap in
+# observability-sec. Add `kubeflow` so the mutate policy
+# velura-kubeflow-workflow-psa can inject the restricted securityContext into
+# KFP/Argo workflow pods (the other Kyverno policies still match only their
+# own zero-trust namespaces). Applied as a partial ConfigMap: Flux SSA merges
+# the `webhooks` key and leaves the Helm-managed keys untouched.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kyverno
+  namespace: observability-sec
+data:
+  webhooks: |
+    {"namespaceSelector":{"matchExpressions":[{"key":"velura.io/plane","operator":"In","values":["banking-core","risk-hotpath","streaming-data","aiops-agents","kubeflow"]},{"key":"kubernetes.io/metadata.name","operator":"NotIn","values":["observability-sec"]}],"matchLabels":null}}

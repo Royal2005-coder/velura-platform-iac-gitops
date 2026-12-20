@@ -602,5 +602,9 @@ def test_kubeflow_workflow_psa_mutation() -> None:
     assert 'drop: ["ALL"]' in pol
     kust = (REPO_ROOT / "k8s/policies/kustomization.yaml").read_text(encoding="utf-8")
     assert "kubeflow-workflow-psa.yaml" in kust
+    wh = (REPO_ROOT / "k8s/observability-sec/kyverno-webhook-config.yaml").read_text(encoding="utf-8")
+    assert "name: kyverno" in wh and '"kubeflow"' in wh
+    obs_kust = (REPO_ROOT / "k8s/observability-sec/kustomization.yaml").read_text(encoding="utf-8")
+    assert "kyverno-webhook-config.yaml" in obs_kust
     pipe = (REPO_ROOT / "simulation/kfp/pipeline_bank_fraud.py").read_text(encoding="utf-8")
     assert 'set_env_variable("HOME", "/tmp")' in pipe
