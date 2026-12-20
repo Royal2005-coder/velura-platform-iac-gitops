@@ -524,3 +524,30 @@ def test_observability_alert_rules_kustomization() -> None:
     tenants = (REPO_ROOT / "k8s/flux-fleet/tenants/data-platform.yaml").read_text(encoding="utf-8")
     assert "name: velura-flux-data-platform-observability" in tenants
     assert "namespace: observability" in tenants
+
+
+def test_psa_enforce_ml_namespaces_and_workloads() -> None:
+    # kserve/kubeflow/velura-sim namespaces enforce Pod Security restricted.
+    ns = (REPO_ROOT / "k8s/namespaces/namespaces.yaml").read_text(encoding="utf-8")
+    for name in ("kserve", "kubeflow", "velura-sim"):
+        assert f"name: {name}" in ns
+    assert ns.count("pod-security.kubernetes.io/enforce: restricted") >= 7
+    # External workloads remediated through partial SSA patches owned by the
+    # data-platform tenant.
+    overlay_dir = REPO_ROOT / "k8s/clusters/velura/overlays/psa-workloads"
+    overlay = (overlay_dir / "kustomization.yaml").read_text(encoding="utf-8")
+    for res in ("rb-velura-sim.yaml", "cache-deployer-deployment.yaml", "redis.yaml"):
+        assert res in overlay
+        assert (overlay_dir / res).exists()
+    cache = (overlay_dir / "cache-deployer-deployment.yaml").read_text(encoding="utf-8")
+    assert "namespace: kubeflow" in cache
+    assert "allowPrivilegeEscalation: false" in cache
+    assert 'drop: ["ALL"]' in cache
+    redis = (overlay_dir / "redis.yaml").read_text(encoding="utf-8")
+    assert "namespace: velura-sim" in redis
+    assert "type: RuntimeDefault" in redis
+    syncs = (REPO_ROOT / "k8s/flux-fleet/syncs/data-platform.yaml").read_text(encoding="utf-8")
+    assert "name: velura-psa-workloads" in syncs
+    assert "./k8s/clusters/velura/overlays/psa-workloads" in syncs
+    sim = (REPO_ROOT / "simulation/db/databases.yaml").read_text(encoding="utf-8")
+    assert "capabilities: {drop: [\"ALL\"]}" in sim

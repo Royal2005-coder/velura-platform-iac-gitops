@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Pod Security "restricted" remediation for workloads that are not rendered by
+# this repository (KFP cache-deployer installed with the kubeflow manifests,
+# and the velura-sim redis used by the bankops mirror). The partial Deployment
+# objects are applied server-side (Flux SSA) and only set the securityContext
+# fields required by the restricted profile; image/env/resources stay owned by
+# the original installer. The velura-sim RoleBinding lets the data-platform
+# tenant SA manage this Deployment in that namespace.
+resources:
+  - rb-velura-sim.yaml
+  - cache-deployer-deployment.yaml
+  - redis.yaml

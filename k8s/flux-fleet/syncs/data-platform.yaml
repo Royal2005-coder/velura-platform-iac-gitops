@@ -260,3 +260,22 @@ spec:
   sourceRef:
     kind: GitRepository
     name: velura-platform
+---
+# Pod Security "restricted" remediation for the two external workloads that
+# are not rendered by this repo (KFP cache-deployer, velura-sim redis). Partial
+# SSA patches owned by the data-platform project; see
+# k8s/clusters/velura/overlays/psa-workloads.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-psa-workloads
+  namespace: flux-data-platform
+spec:
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/psa-workloads
+  prune: true
+  serviceAccountName: flux-data-platform
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform

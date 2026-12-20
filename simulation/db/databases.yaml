@@ -89,10 +89,14 @@ spec:
     spec:
       nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
       automountServiceAccountToken: false
-      securityContext: {runAsNonRoot: true, runAsUser: 999}
+      securityContext: {runAsNonRoot: true, runAsUser: 999, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: redis
           image: redis:7-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+            seccompProfile: {type: RuntimeDefault}
           command: [sh, -ec]
           args:
             - |
