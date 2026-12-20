@@ -2,12 +2,14 @@
 # "restricted" (warn/audit also set so drift is visible before it breaks).
 # Kept separate from namespaces.yaml so the canonical core namespace set stays
 # unchanged; applied by the same velura-namespaces Kustomization.
+# Note: these namespaces deliberately do NOT get velura.io/guard=enforced: the
+# tenant guard policy denies non-ClusterIP Services, while the kubeflow namespace
+# needs the ExternalName mlflow alias (06-kubeflow-mlflow-alias.yaml).
 apiVersion: v1
 kind: Namespace
 metadata:
   name: kserve
   labels:
-    velura.io/guard: enforced
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: latest
     pod-security.kubernetes.io/warn: restricted
@@ -18,7 +20,6 @@ kind: Namespace
 metadata:
   name: kubeflow
   labels:
-    velura.io/guard: enforced
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: latest
     pod-security.kubernetes.io/warn: restricted
@@ -29,7 +30,6 @@ kind: Namespace
 metadata:
   name: velura-sim
   labels:
-    velura.io/guard: enforced
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: latest
     pod-security.kubernetes.io/warn: restricted
