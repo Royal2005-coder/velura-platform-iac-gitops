@@ -14,6 +14,7 @@ resources:
   - 07-kfp-train-schedule.yaml
   - 08-backup.yaml
   - 09-datahub-sync.yaml
+  - 10-external-secrets.yaml
 generatorOptions:
   disableNameSuffixHash: true
 configMapGenerator:

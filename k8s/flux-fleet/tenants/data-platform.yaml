@@ -269,6 +269,35 @@ subjects:
     name: flux-data-platform
     namespace: flux-data-platform
 ---
+# ExternalSecret for alertmanager-config lives in namespace observability (the
+# alertmanager workload is owned by the foundation overlay). Grant the tenant
+# SA external-secrets + secret management only in that namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: velura-flux-data-platform-eso
+rules:
+  - apiGroups: ["external-secrets.io"]
+    resources: ["externalsecrets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velura-flux-data-platform-eso
+  namespace: observability
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velura-flux-data-platform-eso
+subjects:
+  - kind: ServiceAccount
+    name: flux-data-platform
+    namespace: flux-data-platform
+---
 # HelmRepository objects live in flux-system (helm-controller loads chart
 # artifacts from the source-controller there). Grant the tenant SA access to
 # source objects in flux-system only - nothing else in that namespace.

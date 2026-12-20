@@ -15,6 +15,9 @@ role banking-core banking-core/iso8583 banking-core/webhooks banking-core/cnpg a
 role risk-hotpath risk-hotpath/redis risk-hotpath/journal
 role streaming-data aws/outbox-shipper
 role aiops-agents aiops-agents/langfuse aiops-agents/llm-shared aws/evidence-readonly
+role data-platform data-platform/airflow data-platform/ghcr-pull
+role datahub datahub/admin datahub/ghcr-pull
+role observability observability/alertmanager
 if ! vault kv metadata get -mount=velura banking-core/iso8583 >/dev/null 2>&1; then
   head -c 48 /dev/urandom | base64 | vault kv put -mount=velura -cas=0 banking-core/iso8583 pan_hmac_secret=- >/dev/null
 fi

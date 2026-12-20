@@ -17,7 +17,7 @@ spec:
             matchLabels: {app.kubernetes.io/name: vault}
       ports: [{port: 8200, protocol: TCP}]
 YAML
-for ns in banking-core risk-hotpath streaming-data aiops-agents; do
+for ns in banking-core risk-hotpath streaming-data aiops-agents data-platform datahub observability; do
 k apply -f - <<YAML
 apiVersion: v1
 kind: ServiceAccount
