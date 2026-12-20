@@ -1,0 +1,9 @@
+# Only Flink checkpoint state lives on a PVC; the event/alert topics live on the
+# Strimzi Kafka cluster (streaming-data, RF=3, PVC-backed) instead of an in-pod broker.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: stream-flink, namespace: velura-sim}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 256Mi}}

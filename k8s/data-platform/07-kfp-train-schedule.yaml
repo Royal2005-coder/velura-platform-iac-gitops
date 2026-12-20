@@ -1,0 +1,85 @@
+# Weekly scheduled run of the 7-step banking fraud pipeline on KFP.
+# Runs after the daily batch medallion phase (02:22) and bankops mirror (02:55)
+# so the gold lakehouse tables are fresh. The pipeline package is compiled at
+# run time from the ConfigMap generated from kfp/pipeline_bank_fraud.py (kept
+# byte-identical to simulation/kfp/pipeline_bank_fraud.py by the GitOps test);
+# no pipeline code is baked into the image and no pip install runs at run time.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: velura-bank-fraud-train
+  namespace: kubeflow
+  labels:
+    app: velura-bank-fraud-train
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  schedule: "30 3 * * 1"
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app: velura-bank-fraud-train
+            app.kubernetes.io/part-of: velura-data-platform
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: ghcr-pull
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: submit
+              image: ghcr.io/royal2005-coder/banking-ml-train:1.0.0
+              command: [bash, -ec]
+              args:
+                - |
+                  cp /app-src/pipeline_bank_fraud.py /tmp/pipeline_bank_fraud.py
+                  cd /tmp
+                  exec python -u /tmp/pipeline_bank_fraud.py --run --label-as-of "$LABEL_AS_OF"
+              env:
+                - name: KFP_HOST
+                  value: http://ml-pipeline.kubeflow.svc.cluster.local:8888
+                - name: ML_IMAGE
+                  value: ghcr.io/royal2005-coder/banking-ml-train:1.0.0
+                # Fixed simulation corpus end; bump together with the batch gold export.
+                - name: LABEL_AS_OF
+                  value: "2026-10-15"
+                - name: PYTHONPATH
+                  value: /opt/ml
+                - name: HOME
+                  value: /tmp
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              securityContext:
+                runAsNonRoot: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              volumeMounts:
+                - name: pipeline-src
+                  mountPath: /app-src
+                  readOnly: true
+          volumes:
+            - name: pipeline-src
+              configMap:
+                name: kfp-pipeline-script

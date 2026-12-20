@@ -1,0 +1,472 @@
+# Periodic backups + Vault auto-unseal for the Velura data platform.
+#   - velura-backup (velura-sim, 03:05): pg_dump sim/airflow/core (Keycloak+Velura),
+#     KFP MySQL dump, MinIO lakehouse mirror -> s3://bankops-delta/backups/velura/<stamp>/
+#   - velura-backup-mlflow (data-platform, 03:20): tar.gz of the MLflow PVC
+#   - vault-snapshot-backup (velura-vault, 02:10): Vault raft snapshot -> S3
+#   - vault-unseal (velura-vault, every minute): unseal only when sealed
+# All images are the signed ghcr.io/royal2005-coder/velura-backup:1.0.0 (scripts/backup).
+# Retention: BACKUP_RETENTION_DAYS=7 (pruned by s3.py). Restore runbook:
+# specs/005-velura-runtime/backup-restore.md.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: velura-backup-egress
+  namespace: velura-sim
+spec:
+  podSelector:
+    matchLabels:
+      app: velura-backup
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - to:
+        - podSelector:
+            matchLabels:
+              app: pg
+      ports:
+        - {port: 5432, protocol: TCP}
+    - to:
+        - podSelector:
+            matchLabels:
+              app: bankops-seaweed
+      ports:
+        - {port: 9000, protocol: TCP}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data-platform
+          podSelector:
+            matchLabels:
+              app: airflow-postgres
+      ports:
+        - {port: 5432, protocol: TCP}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: database
+          podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - {port: 5432, protocol: TCP}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kubeflow
+      ports:
+        - {port: 3306, protocol: TCP}
+        - {port: 9000, protocol: TCP}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: velura-backup-ingress-pg
+  namespace: velura-sim
+spec:
+  podSelector:
+    matchLabels:
+      app: pg
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: velura-backup
+      ports:
+        - {port: 5432, protocol: TCP}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: velura-backup-ingress-seaweed
+  namespace: velura-sim
+spec:
+  podSelector:
+    matchLabels:
+      app: bankops-seaweed
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: velura-backup
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: velura-vault
+      ports:
+        - {port: 9000, protocol: TCP}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: velura-vault-backup-egress
+  namespace: velura-vault
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [vault-backup, vault-unseal]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vault
+              component: server
+      ports:
+        - {port: 8200, protocol: TCP}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: velura-sim
+          podSelector:
+            matchLabels:
+              app: bankops-seaweed
+      ports:
+        - {port: 9000, protocol: TCP}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: velura-vault-backup-ingress
+  namespace: velura-vault
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: vault
+      component: server
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [vault-backup, vault-unseal]
+      ports:
+        - {port: 8200, protocol: TCP}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: velura-backup
+  namespace: velura-sim
+  labels:
+    app: velura-backup
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  schedule: "5 3 * * *"
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 259200
+      template:
+        metadata:
+          labels:
+            app: velura-backup
+            app.kubernetes.io/part-of: velura-data-platform
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: ghcr-pull
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: backup
+              image: ghcr.io/royal2005-coder/velura-backup:1.0.0
+              command: ["/opt/backup/backup.sh"]
+              envFrom:
+                - secretRef:
+                    name: velura-backup
+              env:
+                - name: BACKUP_RETENTION_DAYS
+                  value: "7"
+              securityContext:
+                runAsNonRoot: true
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 200m
+                  memory: 192Mi
+                limits:
+                  cpu: "1"
+                  memory: 768Mi
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: velura-backup-mlflow
+  namespace: data-platform
+  labels:
+    app: velura-backup-mlflow
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  schedule: "20 3 * * *"
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 259200
+      template:
+        metadata:
+          labels:
+            app: velura-backup-mlflow
+            app.kubernetes.io/part-of: velura-data-platform
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: ghcr-pull
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: backup
+              image: ghcr.io/royal2005-coder/velura-backup:1.0.0
+              command: ["/opt/backup/mlflow_backup.sh"]
+              envFrom:
+                - secretRef:
+                    name: velura-backup-s3
+              env:
+                - name: BACKUP_RETENTION_DAYS
+                  value: "7"
+              securityContext:
+                runAsNonRoot: true
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 300m
+                  memory: 256Mi
+              volumeMounts:
+                - name: mlflow-data
+                  mountPath: /data
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: mlflow-data
+              persistentVolumeClaim:
+                claimName: mlflow-data
+                readOnly: true
+            - name: tmp
+              emptyDir:
+                sizeLimit: 256Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vault-snapshot-backup
+  namespace: velura-vault
+  labels:
+    app: vault-backup
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  schedule: "10 2 * * *"
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 259200
+      template:
+        metadata:
+          labels:
+            app: vault-backup
+            app.kubernetes.io/part-of: velura-data-platform
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: ghcr-pull
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: backup
+              image: ghcr.io/royal2005-coder/velura-backup:1.0.0
+              command: ["/opt/backup/vault_backup.sh"]
+              envFrom:
+                - secretRef:
+                    name: vault-custody
+              env:
+                - name: VAULT_ADDR
+                  value: https://vault.velura-vault.svc.cluster.local:8200
+                - name: VAULT_CACERT
+                  value: /tls/ca.crt
+                - name: BACKUP_RETENTION_DAYS
+                  value: "7"
+              securityContext:
+                runAsNonRoot: true
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 300m
+                  memory: 256Mi
+              volumeMounts:
+                - name: vault-tls
+                  mountPath: /tls
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: vault-tls
+              secret:
+                secretName: vault-tls
+                items:
+                  - key: ca.crt
+                    path: ca.crt
+            - name: tmp
+              emptyDir:
+                sizeLimit: 256Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vault-unseal
+  namespace: velura-vault
+  labels:
+    app: vault-unseal
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  schedule: "*/1 * * * *"
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 30
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 60
+      ttlSecondsAfterFinished: 120
+      template:
+        metadata:
+          labels:
+            app: vault-unseal
+            app.kubernetes.io/part-of: velura-data-platform
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: ghcr-pull
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: unseal
+              image: ghcr.io/royal2005-coder/velura-backup:1.0.0
+              command: ["/opt/backup/vault_unseal.sh"]
+              env:
+                - name: VAULT_ADDR
+                  value: https://vault.velura-vault.svc.cluster.local:8200
+                - name: VAULT_CACERT
+                  value: /tls/ca.crt
+                - name: VAULT_UNSEAL_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: vault-custody
+                      key: VAULT_UNSEAL_KEY
+              securityContext:
+                runAsNonRoot: true
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 32Mi
+                limits:
+                  cpu: 100m
+                  memory: 128Mi
+              volumeMounts:
+                - name: vault-tls
+                  mountPath: /tls
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: vault-tls
+              secret:
+                secretName: vault-tls
+                items:
+                  - key: ca.crt
+                    path: ca.crt
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

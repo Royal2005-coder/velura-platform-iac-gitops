@@ -18,13 +18,13 @@ spec:
   resources:
     requests:
       cpu: 250m
-      memory: 512Mi
+      memory: 384Mi
     limits:
       cpu: "1"
-      memory: 1Gi
+      memory: 768Mi
   jvmOptions:
-    -Xms: 384m
-    -Xmx: 512m
+    -Xms: 256m
+    -Xmx: 384m
   template:
     pod:
       securityContext:

@@ -1,0 +1,55 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  namespace: velura-sim
+  generateName: stream-cep-
+  labels: {app: stream-cep}
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 600
+  terminationGracePeriodSeconds: 5
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+  securityContext: {runAsUser: 10001, runAsNonRoot: true, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: flink
+      image: flink@sha256:c71bfc1cb6da45d1b402b09b146cb90473e6d07f9ab9e08e1d899377493e22bb
+      securityContext: &restricted {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      command: [bash, -ec]
+      args:
+        - |
+          until [[ -f /tmp/cep.sql ]]; do sleep 1; done
+          exec /opt/flink/bin/sql-client.sh embedded -j /tmp/kafka.jar -f /tmp/cep.sql >/tmp/cli.log 2>&1
+      env:
+        - {name: HOME, value: /tmp}
+        - {name: FLINK_LOG_DIR, value: /tmp}
+        - {name: JAVA_TOOL_OPTIONS, value: '-Xms128m -Xmx560m -XX:MaxDirectMemorySize=160m -XX:ActiveProcessorCount=2 -Duser.home=/tmp'}
+      resources:
+        requests: {cpu: 500m, memory: 768Mi}
+        limits: {cpu: '1', memory: 1088Mi, ephemeral-storage: 1Gi}
+      volumeMounts:
+        - {name: work, mountPath: /tmp}
+        - {name: state, mountPath: /state}
+    - name: replay
+      image: python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+      securityContext: *restricted
+      command: [sleep, '595']
+      env:
+        - {name: PYTHONPATH, value: '/tmp:/tmp/pipelines/flink:/tmp/generator:/libexec'}
+        - {name: OPENBLAS_NUM_THREADS, value: '1'}
+        - {name: PYTHONDONTWRITEBYTECODE, value: '1'}
+        # Production Strimzi Kafka (streaming-data) instead of an in-pod broker.
+        - {name: KAFKA_BOOTSTRAP_SERVERS, value: 'velura-kafka-kafka-bootstrap.streaming-data.svc.cluster.local:9092'}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 480Mi, ephemeral-storage: 512Mi}
+      volumeMounts:
+        - {name: work, mountPath: /tmp}
+        - {name: state, mountPath: /state}
+        - {name: runtime, mountPath: /libexec, subPath: lib, readOnly: true}
+        - {name: runtime, mountPath: /source, subPath: corpus/source, readOnly: true}
+  volumes:
+    - {name: runtime, persistentVolumeClaim: {claimName: replay, readOnly: true}}
+    - {name: state, persistentVolumeClaim: {claimName: stream-flink}}
+    - {name: work, emptyDir: {sizeLimit: 384Mi}}

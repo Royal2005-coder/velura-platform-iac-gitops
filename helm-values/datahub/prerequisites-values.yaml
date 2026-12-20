@@ -5,14 +5,14 @@ opensearch:
   replicas: 1
   serviceMonitor:
     enabled: false
-  opensearchJavaOpts: "-Xms512m -Xmx768m"
+  opensearchJavaOpts: "-Xms384m -Xmx512m"
   resources:
     requests:
       cpu: 100m
-      memory: 768Mi
+      memory: 512Mi
     limits:
       cpu: 1000m
-      memory: 1400Mi
+      memory: 1024Mi
   persistence:
     enabled: true
     size: 8Gi
@@ -52,13 +52,14 @@ kafka:
   controller:
     replicaCount: 1
     controllerOnly: false
+    heapOpts: "-Xms256m -Xmx384m"
     resources:
       requests:
         cpu: 100m
-        memory: 384Mi
+        memory: 256Mi
       limits:
         cpu: 500m
-        memory: 896Mi
+        memory: 640Mi
     extraConfig: |
       default.replication.factor=1
       offsets.topic.replication.factor=1

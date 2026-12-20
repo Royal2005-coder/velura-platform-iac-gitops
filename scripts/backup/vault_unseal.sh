@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Idempotent Vault auto-unseal: checks seal status and submits the Shamir key only
+# when the pod is sealed. The key is kept in the velura-vault/vault-custody Secret
+# (provisioned from the operator DPAPI custody file, never in git).
+set -euo pipefail
+export VAULT_ADDR="${VAULT_ADDR:-https://vault.velura-vault.svc.cluster.local:8200}"
+export VAULT_CACERT="${VAULT_CACERT:-/tls/ca.crt}"
+
+status="$(vault status -format=json 2>/dev/null || true)"
+sealed="$(printf '%s' "$status" | python3 -c 'import json,sys
+try:
+    print(json.load(sys.stdin).get("sealed"))
+except Exception:
+    print("unknown")')"
+
+if [ "$sealed" = "True" ] || [ "$sealed" = "true" ]; then
+  vault operator unseal "$VAULT_UNSEAL_KEY" >/dev/null
+  echo "vault was sealed -> unseal submitted"
+else
+  echo "vault sealed=$sealed (no action)"
+fi

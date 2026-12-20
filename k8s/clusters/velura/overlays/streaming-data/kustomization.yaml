@@ -52,13 +52,6 @@ patches:
         path: /spec/replicas
         value: 1
   - target:
-      kind: Deployment
-      name: outbox-s3-shipper
-    patch: |-
-      - op: replace
-        path: /spec/replicas
-        value: 0
-  - target:
       kind: Endpoints
       name: aws-emulator-host
     patch: |-

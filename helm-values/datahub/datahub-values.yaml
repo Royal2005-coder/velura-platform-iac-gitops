@@ -29,25 +29,32 @@ global:
         secretKey: mysql-root-password
 datahub-gms:
   enabled: true
-  resources:
-    requests:
-      cpu: 100m
-      memory: 512Mi
-    limits:
-      cpu: 1000m
-      memory: 1400Mi
-  service:
-    type: ClusterIP
-datahub-frontend:
-  enabled: true
-  replicaCount: 1
+  # Cap the JVM heap so the GMS stays well below the 1Gi limit on the 16GB nodes.
+  extraEnvs:
+    - name: JAVA_TOOL_OPTIONS
+      value: "-Xms256m -Xmx512m"
   resources:
     requests:
       cpu: 100m
       memory: 384Mi
     limits:
+      cpu: 1000m
+      memory: 1024Mi
+  service:
+    type: ClusterIP
+datahub-frontend:
+  enabled: true
+  replicaCount: 1
+  extraEnvs:
+    - name: JAVA_TOOL_OPTIONS
+      value: "-Xms128m -Xmx384m"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
       cpu: 500m
-      memory: 900Mi
+      memory: 768Mi
   service:
     type: ClusterIP
 acryl-datahub-actions:

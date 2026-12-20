@@ -44,7 +44,7 @@ spec:
             - name: SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL
               value: backward
             - name: SCHEMA_REGISTRY_HEAP_OPTS
-              value: -Xms128m -Xmx320m
+              value: -Xms128m -Xmx256m
           readinessProbe:
             httpGet:
               path: /subjects
@@ -67,10 +67,10 @@ spec:
           resources:
             requests:
               cpu: 150m
-              memory: 384Mi
+              memory: 320Mi
             limits:
               cpu: 500m
-              memory: 640Mi
+              memory: 512Mi
 ---
 apiVersion: v1
 kind: Service

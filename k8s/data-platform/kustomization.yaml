@@ -1,8 +1,8 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 # Velura data platform (Airflow, MLflow, Keycloak SSO proxies, Cloudflare tunnel
-# connector, Kubeflow MLflow alias). DataHub Helm releases live in
-# helm-values/datahub and are included by the cluster overlay.
+# connector, Kubeflow MLflow alias, scheduled KFP training). DataHub Helm releases
+# live in helm-values/datahub and are included by the cluster overlay.
 resources:
   - 00-namespace.yaml
   - 01-mlflow.yaml
@@ -11,3 +11,12 @@ resources:
   - 04-oauth2-proxy.yaml
   - 05-cloudflared-tunnel.yaml
   - 06-kubeflow-mlflow-alias.yaml
+  - 07-kfp-train-schedule.yaml
+  - 08-backup.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: kfp-pipeline-script
+    namespace: kubeflow
+    files:
+      - kfp/pipeline_bank_fraud.py

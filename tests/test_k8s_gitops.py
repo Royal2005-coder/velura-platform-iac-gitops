@@ -33,7 +33,7 @@ FLUX_FLEET_NAMESPACES = {"flux-data-platform", "flux-banking", "flux-aiops"}
 PLATFORM_NAMESPACES = {"data-platform"}
 EXPECTED_NAMESPACES = {"flux-system"} | NON_FLUX_NAMESPACES | FLUX_FLEET_NAMESPACES | PLATFORM_NAMESPACES
 # Pre-existing cluster namespaces that this repo may add additive policies to (never declares them).
-PREEXISTING_NAMESPACES = {"flux-system", "networking", "kube-system", "kubeflow"}
+PREEXISTING_NAMESPACES = {"flux-system", "networking", "kube-system", "kubeflow", "velura-sim", "velura-vault"}
 FORBIDDEN_HEAVY_BATCH = ("spark", "airflow", "kubeflow", "hive-metastore", "hivemetastore", "datahub")
 
 
@@ -288,7 +288,7 @@ def test_cnpg_barman_canary_rtx4060_and_observability() -> None:
     assert ("banking-core", "aws-emulator-host") in svc_names
     assert ("streaming-data", "aws-emulator-host") in svc_names
 
-    # Verify promotion-bridge Deployment & mobile-bff Kafka bootstrap DNS & outbox-s3-shipper endpoint
+    # Verify promotion-bridge Deployment & mobile-bff Kafka bootstrap DNS; outbox-s3-shipper is retired
     dep_by_name = {
         (doc["metadata"]["namespace"], doc["metadata"]["name"]): doc
         for _, doc in docs
@@ -307,11 +307,7 @@ def test_cnpg_barman_canary_rtx4060_and_observability() -> None:
     }
     assert bff_env["KAFKA_BOOTSTRAP_SERVERS"] == "velura-kafka-kafka-bootstrap.streaming-data.svc.cluster.local:9092"
 
-    shipper_env = {
-        e["name"]: e.get("value")
-        for e in dep_by_name[("streaming-data", "outbox-s3-shipper")]["spec"]["template"]["spec"]["containers"][0]["env"]
-    }
-    assert shipper_env["AWS_ENDPOINT_URL"] == "https://aws-emulator-host.streaming-data.svc.cluster.local:9297"
+    assert ("streaming-data", "outbox-s3-shipper") not in dep_by_name
 
     routes = [doc for _, doc in docs if doc.get("kind") == "HTTPRoute"]
     assert len(routes) == 1
@@ -367,3 +363,22 @@ def test_grafana_sre_operational_dashboard_json() -> None:
     assert "Kyverno" in titles
     assert "Coroot eBPF" in titles
     assert "RTX 4060" in titles
+
+
+def test_kfp_scheduled_pipeline_matches_source() -> None:
+    """The scheduled KFP CronJob ConfigMap copy must stay byte-identical to simulation/kfp."""
+    scheduled = K8S_DIR / "data-platform" / "kfp" / "pipeline_bank_fraud.py"
+    source = REPO_ROOT / "simulation" / "kfp" / "pipeline_bank_fraud.py"
+    assert scheduled.read_bytes() == source.read_bytes()
+
+
+def test_backup_and_unseal_manifests() -> None:
+    docs = [doc for _, doc in _load_all_k8s_docs()]
+    crons = {d["metadata"]["name"]: d for d in docs if d.get("kind") == "CronJob"}
+    for name in ("velura-backup", "velura-backup-mlflow", "vault-snapshot-backup", "vault-unseal"):
+        assert name in crons, name
+        spec = crons[name]["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        assert spec["securityContext"]["runAsNonRoot"] is True
+        assert spec["containers"][0]["image"] == "ghcr.io/royal2005-coder/velura-backup:1.0.0"
+        assert spec["containers"][0]["securityContext"]["allowPrivilegeEscalation"] is False
+    assert "velura-bank-fraud-train" in crons
