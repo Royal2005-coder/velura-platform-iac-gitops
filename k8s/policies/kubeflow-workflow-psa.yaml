@@ -46,7 +46,7 @@ spec:
                     drop: ["ALL"]
                   seccompProfile:
                     type: RuntimeDefault
-            +(initContainers):
+            initContainers:
               - (name): "*"
                 securityContext:
                   allowPrivilegeEscalation: false
