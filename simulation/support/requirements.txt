@@ -1,0 +1,5 @@
+onnxruntime==1.23.2
+tokenizers==0.22.1
+packaging==25.0
+flatbuffers==25.9.23
+protobuf==6.33.5

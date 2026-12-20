@@ -1,0 +1,7 @@
+[Unit]
+Description=Velura scheduled batch validation
+[Timer]
+OnCalendar=*-*-* 02:22:00 Asia/Ho_Chi_Minh
+Persistent=false
+[Install]
+WantedBy=timers.target

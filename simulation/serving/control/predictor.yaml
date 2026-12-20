@@ -1,0 +1,41 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: card-fraud
+  namespace: bankops-serving
+  annotations:
+    serving.kserve.io/deploymentMode: Standard
+    serving.kserve.io/disableIngressCreation: 'true'
+    serving.kserve.io/autoscalerClass: none
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    automountServiceAccountToken: false
+    nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+    securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: RuntimeDefault}}
+    containers:
+      - name: kserve-container
+        image: python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+        command: [python, -B, /models/predictor.py]
+        args: [--model_name, card-fraud, --workers, '1', --http_port, '8080']
+        env:
+          - {name: OPENBLAS_NUM_THREADS, value: '1'}
+          - {name: OMP_NUM_THREADS, value: '1'}
+        ports: [{containerPort: 8080, protocol: TCP}]
+        readinessProbe:
+          httpGet: {path: /v1/models/card-fraud, port: 8080}
+          periodSeconds: 5
+        resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {cpu: '1', memory: 512Mi}}
+        securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
+        volumeMounts:
+          - {name: runtime, mountPath: /usr/local/lib/python3.12/site-packages, subPath: serve, readOnly: true}
+          - {name: model, mountPath: /models, readOnly: true}
+          - {name: tmp, mountPath: /tmp}
+    volumes:
+      - name: runtime
+        persistentVolumeClaim: {claimName: predictor-v021, readOnly: true}
+      - name: model
+        configMap: {name: card-fraud-model}
+      - name: tmp
+        emptyDir: {sizeLimit: 32Mi}

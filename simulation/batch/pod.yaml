@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: Pod
+metadata: {name: batch-medallion, namespace: velura-sim, labels: {app: batch-medallion}}
+spec:
+  restartPolicy: Always
+  terminationGracePeriodSeconds: 60
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+  securityContext: {runAsUser: 65534, runAsNonRoot: true, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: batch
+      image: python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+      command: [bash, /app/launch.sh]
+      readinessProbe:
+        exec: {command: [python, /app/status.py]}
+        periodSeconds: 15
+        timeoutSeconds: 5
+      livenessProbe:
+        exec: {command: [python, /app/status.py]}
+        initialDelaySeconds: 180
+        periodSeconds: 60
+        timeoutSeconds: 5
+        failureThreshold: 4
+      securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      workingDir: /tmp
+      env:
+        - {name: HOME, value: /tmp}
+        - {name: AIRFLOW_HOME, value: /tables/airflow}
+        - {name: AIRFLOW__LOGGING__BASE_LOG_FOLDER, value: /tmp/logs}
+        - {name: AIRFLOW__CORE__DAGS_FOLDER, value: /tmp/dags}
+        - {name: AIRFLOW__CORE__EXECUTOR, value: SequentialExecutor}
+        - {name: AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION, value: 'False'}
+        - {name: AIRFLOW__CORE__LOAD_EXAMPLES, value: 'False'}
+        - {name: AIRFLOW__CORE__LOAD_DEFAULT_CONNECTIONS, value: 'False'}
+        - {name: AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL, value: '300'}
+        - {name: AIRFLOW__SCHEDULER__PARSING_PROCESSES, value: '1'}
+        - {name: AIRFLOW__SCHEDULER__SCHEDULER_HEARTBEAT_SEC, value: '10'}
+        - {name: AIRFLOW__SCHEDULER__SCHEDULER_HEALTH_CHECK_THRESHOLD, value: '180'}
+        - {name: AIRFLOW__USAGE_DATA_COLLECTION__ENABLED, value: 'False'}
+        - {name: PYTHONPATH, value: /runtime/flow}
+        - {name: PATH, value: '/runtime/flow/bin:/usr/local/bin:/usr/bin:/bin'}
+        - {name: USER, value: nobody}
+        - {name: LOGNAME, value: nobody}
+        - {name: PYTHONDONTWRITEBYTECODE, value: '1'}
+        - {name: OPENBLAS_NUM_THREADS, value: '1'}
+        - {name: OMP_NUM_THREADS, value: '1'}
+        - {name: SPARK_LOCAL_IP, value: '127.0.0.1'}
+        - {name: SPARK_HOME, value: /runtime/spark}
+        - {name: JAVA_HOME, value: /runtime/java}
+        - {name: HADOOP_USER_NAME, value: nobody}
+      resources: {requests: {cpu: 150m, memory: 384Mi}, limits: {cpu: '2', memory: 2Gi, ephemeral-storage: 1Gi}}
+      volumeMounts:
+        - {name: code, mountPath: /app, readOnly: true}
+        - {name: replay, mountPath: /source, subPath: corpus/source, readOnly: true}
+        - {name: batch, mountPath: /runtime, subPath: runtime, readOnly: true}
+        - {name: batch, mountPath: /tables, subPath: tables}
+        - {name: tmp, mountPath: /tmp}
+  volumes:
+    - {name: code, configMap: {name: batch-medallion}}
+    - {name: replay, persistentVolumeClaim: {claimName: replay, readOnly: true}}
+    - {name: batch, persistentVolumeClaim: {claimName: batch-delta}}
+    - {name: tmp, emptyDir: {sizeLimit: 1Gi}}

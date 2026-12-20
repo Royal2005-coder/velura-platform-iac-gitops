@@ -1,0 +1,22 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: private, namespace: bankops-serving}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: velura-sim}
+          podSelector:
+            matchLabels: {app: bankops-parity}
+      ports: [{port: 8080, protocol: TCP}]
+  egress: []
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: predictor-v021, namespace: bankops-serving}
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}

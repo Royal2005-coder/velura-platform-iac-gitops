@@ -1,0 +1,28 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vault-internal-only
+  namespace: velura-vault
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: observability-sec}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: external-secrets}
+      ports: [{port: 8200, protocol: TCP}]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to:
+        - ipBlock: {cidr: 10.96.0.1/32}
+        - ipBlock: {cidr: 100.77.166.27/32}
+        - ipBlock: {cidr: 100.87.90.50/32}
+        - ipBlock: {cidr: 100.88.131.77/32}
+      ports: [{port: 443, protocol: TCP}, {port: 6443, protocol: TCP}]

@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: bankops-seaweed, namespace: velura-sim}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 2Gi}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: bankops-seaweed, namespace: velura-sim}
+spec:
+  podSelector: {matchLabels: {app: bankops-seaweed}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: bankops-mirror}}}]
+      ports: [{protocol: TCP, port: 9000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: bankops-mirror, namespace: velura-sim}
+spec:
+  podSelector: {matchLabels: {app: bankops-mirror}}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: bankops-seaweed}}}]
+      ports: [{protocol: TCP, port: 9000}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: bankops-seaweed, namespace: velura-sim}
+spec:
+  type: ClusterIP
+  selector: {app: bankops-seaweed}
+  ports: [{name: s3, port: 9000, targetPort: 9000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: bankops-seaweed, namespace: velura-sim}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: bankops-seaweed}}
+  template:
+    metadata: {labels: {app: bankops-seaweed}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: {kubernetes.io/hostname: ai1-optiplex-tower-plus-7020}
+      securityContext: {runAsUser: 65534, runAsNonRoot: true, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: weed
+          image: chrislusf/seaweedfs:3.85@sha256:49312939c00c01e5ee6afbd7d728b18027821d3764c35a797a72acd4fdf3296a
+          command: [weed, server]
+          args:
+            - -ip=127.0.0.1
+            - -ip.bind=0.0.0.0
+            - -dir=/data
+            - -master.volumeSizeLimitMB=64
+            - -volume.max=16
+            - -volume.preStopSeconds=2
+            - -filer
+            - -filer.exposeDirectoryData=false
+            - -s3
+            - -s3.config=/auth/config.json
+            - -s3.port=9000
+          workingDir: /data
+          ports: [{containerPort: 9000, name: s3}]
+          readinessProbe: {tcpSocket: {port: s3}, periodSeconds: 5}
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: GOMAXPROCS, value: '1'}
+            - {name: GOMEMLIMIT, value: 160MiB}
+          securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {cpu: 500m, memory: 256Mi, ephemeral-storage: 64Mi}}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: auth, mountPath: /auth, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: data, persistentVolumeClaim: {claimName: bankops-seaweed}}
+        - {name: auth, secret: {secretName: bankops-seaweed, defaultMode: 0440}}
+        - {name: tmp, emptyDir: {sizeLimit: 48Mi}}

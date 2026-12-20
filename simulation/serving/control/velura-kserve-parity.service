@@ -1,0 +1,11 @@
+[Unit]
+Description=Compare KServe Standard against recorded BankOps decisions
+[Service]
+Type=oneshot
+WorkingDirectory=%h/aws-databrick-banking-mlops/velura-platform-iac-gitops/simulation/serving/control
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+UMask=0077
+NoNewPrivileges=true
+MemoryMax=192M
+ExecStart=/bin/bash verify.sh
+TimeoutStartSec=120s

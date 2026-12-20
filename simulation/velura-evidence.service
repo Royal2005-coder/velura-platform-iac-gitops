@@ -1,0 +1,7 @@
+[Unit]
+Description=Suspend replay after a failed scheduled job without calling cloud services
+[Service]
+Type=oneshot
+WorkingDirectory=%h/aws-databrick-banking-mlops/velura-platform-iac-gitops/simulation
+ExecStart=/bin/bash export.sh
+TimeoutStartSec=180

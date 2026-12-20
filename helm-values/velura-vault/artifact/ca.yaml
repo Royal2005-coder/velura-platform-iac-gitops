@@ -1,0 +1,11 @@
+{
+  "apiVersion": "v1",
+  "kind": "ConfigMap",
+  "metadata": {
+    "namespace": "velura-vault",
+    "name": "vault-ca"
+  },
+  "data": {
+    "ca.crt": "-----BEGIN CERTIFICATE-----\nMIIBiTCCAS+gAwIBAgIURBuZqeO9ChZqfeluhrnC3AW+qowwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPVmVsdXJhLVZhdWx0LUNBMB4XDTI2MTIxNDA5MDIxOFoXDTMx\nMTIxMzA5MDIxOFowGjEYMBYGA1UEAwwPVmVsdXJhLVZhdWx0LUNBMFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAE8rZ36+s/XQeAdQPVNgzZPV7Q5QIFKKIhECLbXwMf\n6vHu3jlZYjfAqsVBuYlb45izn1+IQCz7ZRBOSl8l0be2N6NTMFEwHQYDVR0OBBYE\nFBvwksEL+QHSoraT0SCq/eS0trCuMB8GA1UdIwQYMBaAFBvwksEL+QHSoraT0SCq\n/eS0trCuMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIhAPTu0QWs\nLrTHXOD5YLrg8W31kZ5DSaIVbYf9gJacplhzAiAEaASv7sLbCvSMVOLdqRm0HSAl\nGHu+agAHhbt3e50VBQ==\n-----END CERTIFICATE-----\n"
+  }
+}

@@ -1,0 +1,7 @@
+[Unit]
+Description=Reconcile six hours of Velura evidence without starting SQL
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:13:00 Asia/Ho_Chi_Minh
+Persistent=true
+[Install]
+WantedBy=timers.target

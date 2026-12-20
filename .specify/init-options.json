@@ -1,0 +1,9 @@
+{
+  "ai": "generic",
+  "allow_symlinks": false,
+  "feature_numbering": "sequential",
+  "here": false,
+  "integration": "generic",
+  "script": "py",
+  "speckit_version": "1.4.9.dev0"
+}

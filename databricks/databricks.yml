@@ -26,7 +26,7 @@ targets:
       catalog: velura_dev
       warehouse_id: "1a6fe4ef198d87c8"
       runtime_engine: STANDARD
-      s3_lakehouse_bucket: velura-prod-lakehouse
+      s3_lakehouse_bucket: velura-dev-lakehouse
 
   velura_stg:
     mode: development

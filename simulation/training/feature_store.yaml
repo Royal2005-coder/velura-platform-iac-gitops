@@ -1,0 +1,6 @@
+project: card_fraud
+provider: local
+registry: /tmp/training-registry.db
+offline_store: {type: file}
+online_store: {type: sqlite, path: /tmp/training-online.db}
+entity_key_serialization_version: 3

@@ -1,0 +1,8 @@
+[Unit]
+Description=Velura bounded validation phase %i
+[Service]
+Type=oneshot
+WorkingDirectory=%h/aws-databrick-banking-mlops/velura-platform-iac-gitops/simulation
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/bin/bash phase.sh %i
+TimeoutStartSec=35min

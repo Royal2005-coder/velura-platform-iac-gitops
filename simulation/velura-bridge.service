@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify committed Velura evidence against UC and MLflow, check champion parity
+[Service]
+Type=oneshot
+WorkingDirectory=%h/aws-databrick-banking-mlops/velura-platform-iac-gitops/simulation
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+UMask=0077
+ExecStart=/usr/bin/python3 serving/bridge.py
+ExecStart=/bin/bash serving/verify.sh
+TimeoutStartSec=20min

@@ -1,0 +1,46 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: bankops-mirror, namespace: velura-sim}
+spec:
+  schedule: '55 2 * * *'
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 480
+      template:
+        metadata: {labels: {app: bankops-mirror}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+          securityContext: {runAsUser: 65534, runAsGroup: 10001, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: mirror
+              image: python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+              command: [python, -Bu, /app/mirror.py]
+              env:
+                - {name: PYTHONPATH, value: /runtime/client}
+                - {name: OPENBLAS_NUM_THREADS, value: '1'}
+                - {name: RAYON_NUM_THREADS, value: '1'}
+                - {name: TOKIO_WORKER_THREADS, value: '1'}
+                - {name: AWS_EC2_METADATA_DISABLED, value: 'true'}
+              securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              resources: {requests: {cpu: 75m, memory: 160Mi}, limits: {cpu: 750m, memory: 384Mi, ephemeral-storage: 128Mi}}
+              volumeMounts:
+                - {name: runtime, mountPath: /runtime, readOnly: true}
+                - {name: batch, mountPath: /tables, subPath: tables, readOnly: true}
+                - {name: code, mountPath: /app, readOnly: true}
+                - {name: auth, mountPath: /auth, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - {name: runtime, persistentVolumeClaim: {claimName: bankops-client, readOnly: true}}
+            - {name: batch, persistentVolumeClaim: {claimName: batch-delta, readOnly: true}}
+            - {name: code, configMap: {name: bankops-mirror}}
+            - {name: auth, secret: {secretName: bankops-seaweed, defaultMode: 0444}}
+            - {name: tmp, emptyDir: {sizeLimit: 96Mi}}

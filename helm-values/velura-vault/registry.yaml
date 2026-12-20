@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: velura-config, namespace: flux-system}
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: velura-config-readers, namespace: flux-system}
+spec:
+  podSelector: {matchLabels: {app: velura-config}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: source-controller}}
+      ports: [{port: 5000, protocol: TCP}]
+  egress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: source-to-velura-config, namespace: flux-system}
+spec:
+  podSelector: {matchLabels: {app: source-controller}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: velura-config}}
+      ports: [{port: 5000, protocol: TCP}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: velura-config, namespace: flux-system}
+spec:
+  selector: {app: velura-config}
+  ports: [{name: http, port: 5000, targetPort: 5000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: velura-config, namespace: flux-system}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: velura-config}}
+  template:
+    metadata: {labels: {app: velura-config}}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: registry
+          image: docker.io/library/registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe: {httpGet: {path: /v2/, port: 5000}}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: config, mountPath: /var/lib/registry, readOnly: true}
+      volumes:
+        - name: config
+          persistentVolumeClaim: {claimName: velura-config}

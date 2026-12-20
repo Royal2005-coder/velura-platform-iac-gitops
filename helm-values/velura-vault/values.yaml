@@ -1,0 +1,53 @@
+global:
+  tlsDisable: false
+injector:
+  enabled: false
+server:
+  nodeSelector:
+    kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  dataStorage:
+    enabled: true
+    storageClass: local-path
+    size: 5Gi
+  auditStorage:
+    enabled: true
+    storageClass: local-path
+    size: 2Gi
+  extraEnvironmentVars:
+    VAULT_CACERT: /vault/tls/ca.crt
+  volumes:
+    - name: tls
+      secret:
+        secretName: vault-tls
+        defaultMode: 0440
+  volumeMounts:
+    - name: tls
+      mountPath: /vault/tls
+      readOnly: true
+  standalone:
+    enabled: false
+  ha:
+    enabled: true
+    replicas: 1
+    raft:
+      enabled: true
+      setNodeId: true
+      config: |
+        disable_mlock = true
+        ui = false
+        listener "tcp" {
+          address = "[::]:8200"
+          cluster_address = "[::]:8201"
+          tls_cert_file = "/vault/tls/tls.crt"
+          tls_key_file = "/vault/tls/tls.key"
+          tls_min_version = "tls12"
+        }
+        storage "raft" {
+          path = "/vault/data"
+        }
+        service_registration "kubernetes" {}
+ui:
+  enabled: false

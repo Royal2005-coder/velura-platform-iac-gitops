@@ -1,0 +1,17 @@
+[Unit]
+Description=Velura support request
+
+[Service]
+WorkingDirectory=%h/aws-databrick-banking-mlops/velura-platform-iac-gitops/simulation/gateway
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 -I -B gateway.py
+StandardInput=socket
+StandardOutput=null
+StandardError=journal
+NoNewPrivileges=yes
+UMask=0077
+MemoryMax=160M
+CPUQuota=75%
+TasksMax=256
+RuntimeMaxSec=14min
+TimeoutStopSec=25s

@@ -16,6 +16,9 @@ except Exception:
 if [ "$sealed" = "True" ] || [ "$sealed" = "true" ]; then
   vault operator unseal "$VAULT_UNSEAL_KEY" >/dev/null
   echo "vault was sealed -> unseal submitted"
-else
+elif [ "$sealed" = "False" ] || [ "$sealed" = "false" ]; then
   echo "vault sealed=$sealed (no action)"
+else
+  echo "vault status unavailable (sealed=$sealed)" >&2
+  exit 1
 fi

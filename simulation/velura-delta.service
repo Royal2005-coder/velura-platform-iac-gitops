@@ -1,0 +1,10 @@
+[Unit]
+Description=Merge verified synthetic Velura aggregates into the private dev Delta table
+After=velura-bridge.service
+[Service]
+Type=oneshot
+WorkingDirectory=%h/aws-databrick-banking-mlops/velura-platform-iac-gitops/simulation
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 serving/bridge.py sql
+ExecStart=/bin/bash catalog/run.sh %h/.local/state/velura-bridge/lineage.json
+TimeoutStartSec=25min

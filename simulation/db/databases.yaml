@@ -1,0 +1,108 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: pg-data, namespace: velura-sim}
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 2Gi}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: pg-init, namespace: velura-sim}
+data:
+  replay.sql: |
+    \getenv password REPLAY_PASSWORD
+    CREATE ROLE replay LOGIN PASSWORD :'password';
+    REVOKE ALL ON DATABASE simulation FROM PUBLIC;
+    GRANT CONNECT, TEMP ON DATABASE simulation TO replay;
+    GRANT USAGE, CREATE ON SCHEMA public TO replay;
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pg, namespace: velura-sim}
+spec:
+  selector: {app: pg}
+  ports: [{port: 5432}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pg, namespace: velura-sim}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: pg}}
+  template:
+    metadata:
+      labels: {app: pg}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+      automountServiceAccountToken: false
+      containers:
+        - name: pg
+          image: postgres:16-bookworm
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            seccompProfile: {type: RuntimeDefault}
+            # Node RuntimeDefault denies signals between same-UID PostgreSQL processes.
+            appArmorProfile: {type: Unconfined}
+          args: ['-c', 'shared_buffers=96MB', '-c', 'max_connections=20', '-c', 'max_wal_size=256MB']
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {cpu: '1', memory: 512Mi}
+          env:
+            - {name: PGDATA, value: /var/lib/postgresql/data/bookworm}
+            - {name: POSTGRES_DB, value: simulation}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: pg-admin, key: POSTGRES_PASSWORD}}
+            - name: REPLAY_PASSWORD
+              valueFrom: {secretKeyRef: {name: replay-db, key: PGPASSWORD}}
+          readinessProbe:
+            exec: {command: [pg_isready, '-h', '127.0.0.1', '-U', postgres, '-d', simulation]}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: pg-data}
+        - name: init
+          configMap: {name: pg-init}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: redis, namespace: velura-sim}
+spec:
+  selector: {app: redis}
+  ports: [{port: 6379}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: redis, namespace: velura-sim}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: redis}}
+  template:
+    metadata: {labels: {app: redis}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 999}
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          command: [sh, -ec]
+          args:
+            - |
+              printf 'requirepass %s\n' "$REDIS_PASSWORD" | redis-server - --maxmemory 112mb --maxmemory-policy noeviction --save ''
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 192Mi}
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom: {secretKeyRef: {name: replay-db, key: REDIS_PASSWORD}}
+          readinessProbe:
+            exec: {command: [sh, -ec, 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']}
+            periodSeconds: 5

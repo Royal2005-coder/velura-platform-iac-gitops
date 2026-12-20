@@ -1,0 +1,5 @@
+- [x] T1 simulation/observe/collect.py: risk.job -> Job completionTime; private 64 hex model_version. journal stream app_events_consumed/session_mismatches at __REALTIME_TIMESTAMP, batch runId=run.runId. Bridge/Feast successful service exit times.
+- [x] T2 observe/server.py index.html JSON fixed stage names -> timestamp, failed flag, integer counters only. Missing null, stale computed client-side, retain failed previous value.
+- [ ] T3 velura-observe, velura-collect.timer, velura-tunnel user units. HTTPS via dedicated proxied CNAME. Rollback systemctl --user disable --now velura-tunnel.service velura-collect.timer velura-observe.service then delete dedicated DNS and tunnel by creation IDs.
+- [x] T4 training/history.py PIT cardinality, shadow evaluation.
+- [x] T5 external HTTPS / and /metrics.json 200; unknown GET 404, POST denied, no secret fields. Check mobile/desktop.

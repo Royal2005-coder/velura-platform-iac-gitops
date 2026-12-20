@@ -1,0 +1,6 @@
+[Timer]
+OnCalendar=*-*-* *:11:00 Asia/Ho_Chi_Minh
+AccuracySec=10s
+Persistent=false
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,92 @@
+{
+  "apiVersion": "external-secrets.io/v1beta1",
+  "kind": "ExternalSecret",
+  "metadata": {
+    "namespace": "aiops-agents",
+    "name": "aiops-agents-credentials"
+  },
+  "spec": {
+    "data": [
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "aiops-agents/langfuse",
+          "metadataPolicy": "None",
+          "property": "public_key"
+        },
+        "secretKey": "langfuse_public_key"
+      },
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "aiops-agents/langfuse",
+          "metadataPolicy": "None",
+          "property": "secret_key"
+        },
+        "secretKey": "langfuse_secret_key"
+      },
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "aws/evidence-readonly",
+          "metadataPolicy": "None",
+          "property": "access_key_id"
+        },
+        "secretKey": "s3_readonly_access_key"
+      },
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "aws/evidence-readonly",
+          "metadataPolicy": "None",
+          "property": "secret_access_key"
+        },
+        "secretKey": "s3_readonly_secret_key"
+      },
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "aiops-agents/llm-shared",
+          "metadataPolicy": "None",
+          "property": "base_url"
+        },
+        "secretKey": "llm_base_url"
+      },
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "aiops-agents/llm-shared",
+          "metadataPolicy": "None",
+          "property": "api_key"
+        },
+        "secretKey": "llm_api_key"
+      },
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "aiops-agents/llm-shared",
+          "metadataPolicy": "None",
+          "property": "model"
+        },
+        "secretKey": "llm_model"
+      }
+    ],
+    "refreshInterval": "15m",
+    "secretStoreRef": {
+      "kind": "ClusterSecretStore",
+      "name": "velura-aiops-agents"
+    },
+    "target": {
+      "creationPolicy": "Owner",
+      "deletionPolicy": "Retain",
+      "name": "aiops-agents-secrets"
+    }
+  }
+}

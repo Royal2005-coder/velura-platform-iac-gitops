@@ -1,0 +1,53 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: replay, namespace: velura-sim}
+spec:
+  schedule: '7 * * * *'
+  timeZone: Asia/Ho_Chi_Minh
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 900
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata: {labels: {app: replay}}
+        spec:
+          nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext: {runAsUser: 10001, runAsNonRoot: true, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: worker
+              image: python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+              command: [python, -Bu, /app/replay.py]
+              securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+              envFrom: [{secretRef: {name: replay-db}}]
+              env:
+                - {name: PYTHONPATH, value: '/data/lib:/app/generator:/app'}
+                - {name: OMP_NUM_THREADS, value: '2'}
+                - {name: OPENBLAS_NUM_THREADS, value: '1'}
+                - name: REPLAY_ID
+                  valueFrom: {fieldRef: {fieldPath: "metadata.labels['batch.kubernetes.io/job-name']"}}
+              resources:
+                requests: {cpu: 500m, memory: 1Gi}
+                limits: {cpu: '2', memory: 2Gi, ephemeral-storage: 2Gi}
+              volumeMounts:
+                - {name: code, mountPath: /app, readOnly: true}
+                - {name: generator, mountPath: /app/generator, readOnly: true}
+                - {name: ref, mountPath: /app/generator/ref, readOnly: true}
+                - {name: profile, mountPath: /app/fraud_ml, readOnly: true}
+                - {name: runtime, mountPath: /data/lib, subPath: lib, readOnly: true}
+                - {name: runtime, mountPath: /data/corpus, subPath: corpus}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - {name: code, configMap: {name: replay-code}}
+            - {name: generator, configMap: {name: generator}}
+            - {name: ref, configMap: {name: provinces}}
+            - {name: profile, configMap: {name: profile}}
+            - {name: runtime, persistentVolumeClaim: {claimName: replay}}
+            - {name: tmp, emptyDir: {sizeLimit: 2Gi}}

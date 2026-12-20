@@ -1,0 +1,47 @@
+spec:
+  patches:
+    - target: {kind: ClusterSecretStore, name: velura-vault-store}
+      patch: |-
+        apiVersion: external-secrets.io/v1beta1
+        kind: ClusterSecretStore
+        metadata:
+          name: velura-vault-store
+        $patch: delete
+    - target: {kind: ClusterRoleBinding, name: velura-external-secrets-vault-auth-delegator}
+      patch: |-
+        apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRoleBinding
+        metadata:
+          name: velura-external-secrets-vault-auth-delegator
+        $patch: delete
+    - target: {kind: ExternalSecret, name: banking-core-credentials, namespace: banking-core}
+      patch: |-
+        - op: replace
+          path: /spec/secretStoreRef/name
+          value: velura-banking-core
+        - op: replace
+          path: /spec/data
+          value:
+            - secretKey: pan_hmac_secret
+              remoteRef: {key: banking-core/iso8583, property: pan_hmac_secret}
+    - target: {kind: ExternalSecret, name: risk-hotpath-credentials, namespace: risk-hotpath}
+      patch: |-
+        - op: replace
+          path: /spec/secretStoreRef/name
+          value: velura-risk-hotpath
+        - op: test
+          path: /spec/data/1/secretKey
+          value: decision_pg_dsn
+        - op: replace
+          path: /spec/data/1/remoteRef/key
+          value: risk-hotpath/journal
+    - target: {kind: ExternalSecret, name: streaming-data-credentials, namespace: streaming-data}
+      patch: |-
+        - op: replace
+          path: /spec/secretStoreRef/name
+          value: velura-streaming-data
+    - target: {kind: ExternalSecret, name: aiops-agents-credentials, namespace: aiops-agents}
+      patch: |-
+        - op: replace
+          path: /spec/secretStoreRef/name
+          value: velura-aiops-agents

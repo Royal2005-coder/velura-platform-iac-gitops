@@ -1,0 +1,31 @@
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {namespace: banking-core, name: velura-webhook-credentials}
+spec:
+  refreshInterval: 15m
+  secretStoreRef: {kind: ClusterSecretStore, name: velura-banking-core}
+  target: {name: banking-core-secrets, creationPolicy: Merge}
+  data:
+    - secretKey: lithic_webhook_hmac_secret
+      remoteRef: {key: banking-core/webhooks, property: lithic_hmac_secret}
+    - secretKey: stripe_webhook_hmac_secret
+      remoteRef: {key: banking-core/webhooks, property: stripe_hmac_secret}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {namespace: banking-core, name: velura-cnpg-credentials}
+spec:
+  refreshInterval: 15m
+  secretStoreRef: {kind: ClusterSecretStore, name: velura-banking-core}
+  target: {name: banking-core-secrets, creationPolicy: Merge}
+  data:
+    - secretKey: username
+      remoteRef: {key: banking-core/cnpg, property: username}
+    - secretKey: password
+      remoteRef: {key: banking-core/cnpg, property: password}
+    - secretKey: aws_emulator_ca_crt
+      remoteRef: {key: aws/barman-pitr, property: ca_crt}
+    - secretKey: s3_access_key_id
+      remoteRef: {key: aws/barman-pitr, property: access_key_id}
+    - secretKey: s3_secret_access_key
+      remoteRef: {key: aws/barman-pitr, property: secret_access_key}

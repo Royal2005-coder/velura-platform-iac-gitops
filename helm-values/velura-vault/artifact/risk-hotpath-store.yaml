@@ -1,0 +1,42 @@
+{
+  "apiVersion": "external-secrets.io/v1beta1",
+  "kind": "ClusterSecretStore",
+  "metadata": {
+    "name": "velura-risk-hotpath"
+  },
+  "spec": {
+    "conditions": [
+      {
+        "namespaces": [
+          "risk-hotpath"
+        ]
+      }
+    ],
+    "provider": {
+      "vault": {
+        "auth": {
+          "kubernetes": {
+            "mountPath": "kubernetes",
+            "role": "eso-risk-hotpath",
+            "serviceAccountRef": {
+              "audiences": [
+                "vault"
+              ],
+              "name": "velura-risk-hotpath",
+              "namespace": "observability-sec"
+            }
+          }
+        },
+        "caProvider": {
+          "key": "ca.crt",
+          "name": "vault-ca",
+          "namespace": "velura-vault",
+          "type": "ConfigMap"
+        },
+        "path": "velura",
+        "server": "https://vault.velura-vault.svc:8200",
+        "version": "v2"
+      }
+    }
+  }
+}

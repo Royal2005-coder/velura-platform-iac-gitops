@@ -1,0 +1,56 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {generateName: train20-, namespace: velura-sim}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata: {labels: {app: train20}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: train
+          image: python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+          command: [python, -Bu, /app/train.py]
+          workingDir: /tmp
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONPATH, value: '/app:/runtime/feast:/runtime/ml'}
+            - {name: FEAST_USAGE, value: 'False'}
+            - {name: OPENBLAS_NUM_THREADS, value: '1'}
+            - {name: OMP_NUM_THREADS, value: '2'}
+            - {name: ARROW_NUM_THREADS, value: '1'}
+          resources: {requests: {cpu: 500m, memory: 900Mi}, limits: {cpu: '2', memory: 1920Mi, ephemeral-storage: 512Mi}}
+          securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: code, mountPath: /app, readOnly: true}
+            - {name: replay, mountPath: /data/corpus, subPath: corpus, readOnly: true}
+            - {name: replay, mountPath: /runtime/ml, subPath: lib, readOnly: true}
+            - {name: feast, mountPath: /runtime/feast, subPath: lib, readOnly: true}
+            - {name: batch, mountPath: /tables, subPath: tables, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: code
+          configMap:
+            name: train20-code
+            items:
+              - {key: train.py, path: train.py}
+              - {key: history.py, path: history.py}
+              - {key: audit.py, path: audit.py}
+              - {key: model.py, path: model.py}
+              - {key: sources.py, path: sources.py}
+              - {key: feature_store.yaml, path: feature_store.yaml}
+              - {key: fraud_features.py, path: fraud_features.py}
+              - {key: champion, path: champion}
+              - {key: __init__.py, path: fraud_ml/__init__.py}
+              - {key: evaluate.py, path: fraud_ml/evaluate.py}
+              - {key: profile.py, path: fraud_ml/profile.py}
+        - {name: replay, persistentVolumeClaim: {claimName: replay, readOnly: true}}
+        - {name: feast, persistentVolumeClaim: {claimName: feast-data, readOnly: true}}
+        - {name: batch, persistentVolumeClaim: {claimName: batch-delta, readOnly: true}}
+        - {name: tmp, emptyDir: {sizeLimit: 400Mi}}

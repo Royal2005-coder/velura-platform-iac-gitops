@@ -1,0 +1,9 @@
+- [x] T1 Backfill and reconcile 22 committed runs (9,049 decisions), MLflow FINISHED. Lost ack recovered; duplicate ignored; digest, alert and version conflicts rejected.
+- [x] T2 Free SQL read_files and repeated MERGE into velura_dev.ml.velura_sim_replay_v2 verified 22 rows (statement 01f1f842-1a59-1db9-ae17-a314896793e7).
+- [x] T3 KFP local and upstream KServe HTTP: all 394 five-input scores and threshold choices match, max error 0.
+- [x] T4 30,000 Kafka events, 147 matching Flink alerts. Airflow DAG test / Spark local: 16 Delta tables, 22 schema and 500 leakage checks. DataHub Lite read back 112 job-level batch edges plus one cloud edge.
+- [x] T5 Feast matched 20 features on 394 requests using per-run Redis. Local policy agent: 19/20 correct, one abstention, two unrelated prompts rejected.
+- [x] T6 Seven user timers enabled; K3s replay remains active. Hourly bridge and daily SQL manually executed via systemd. Timer firings for new schedules not yet observed. Legacy exporter still uses pod logs; v2 is the reconciled dataset.
+- [ ] T7 Dedicated AWS storage/worker per 002 aws.md after permission, hard cost cutoff and routed dev prerequisites only.
+- [ ] T8 Continuous operators and HA, Kafka offsets/restart tests, streaming decision cutover, compatible 20-input retraining and delayed-label evaluation require capacity and new release gates. No production promotion.
+- [ ] T9 Full multi-agent gateway, access controls and model-serving endpoint require deployment and separate evaluation. Current support agent only answers policy queries.

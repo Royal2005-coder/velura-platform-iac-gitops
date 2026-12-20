@@ -1,0 +1,42 @@
+{
+  "apiVersion": "external-secrets.io/v1beta1",
+  "kind": "ExternalSecret",
+  "metadata": {
+    "namespace": "risk-hotpath",
+    "name": "risk-hotpath-credentials"
+  },
+  "spec": {
+    "data": [
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "risk-hotpath/redis",
+          "metadataPolicy": "None",
+          "property": "password"
+        },
+        "secretKey": "redis_password"
+      },
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "risk-hotpath/journal",
+          "metadataPolicy": "None",
+          "property": "decision_dsn"
+        },
+        "secretKey": "decision_pg_dsn"
+      }
+    ],
+    "refreshInterval": "15m",
+    "secretStoreRef": {
+      "kind": "ClusterSecretStore",
+      "name": "velura-risk-hotpath"
+    },
+    "target": {
+      "creationPolicy": "Owner",
+      "deletionPolicy": "Retain",
+      "name": "risk-hotpath-secrets"
+    }
+  }
+}

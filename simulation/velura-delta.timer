@@ -1,0 +1,7 @@
+[Unit]
+Description=Daily dev SQL aggregation for Velura
+[Timer]
+OnCalendar=*-*-* 03:40:00 Asia/Ho_Chi_Minh
+Persistent=true
+[Install]
+WantedBy=timers.target

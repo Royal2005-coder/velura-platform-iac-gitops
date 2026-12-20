@@ -1,0 +1,32 @@
+{
+  "apiVersion": "external-secrets.io/v1beta1",
+  "kind": "ExternalSecret",
+  "metadata": {
+    "namespace": "banking-core",
+    "name": "banking-core-credentials"
+  },
+  "spec": {
+    "data": [
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "banking-core/iso8583",
+          "metadataPolicy": "None",
+          "property": "pan_hmac_secret"
+        },
+        "secretKey": "pan_hmac_secret"
+      }
+    ],
+    "refreshInterval": "15m",
+    "secretStoreRef": {
+      "kind": "ClusterSecretStore",
+      "name": "velura-banking-core"
+    },
+    "target": {
+      "creationPolicy": "Owner",
+      "deletionPolicy": "Retain",
+      "name": "banking-core-secrets"
+    }
+  }
+}

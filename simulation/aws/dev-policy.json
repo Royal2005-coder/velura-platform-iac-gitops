@@ -1,0 +1,33 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadSingaporeInventory",
+      "Effect": "Allow",
+      "Action": ["ec2:DescribeVpcs", "ec2:DescribeSubnets", "ec2:DescribeInstances", "ec2:DescribeRouteTables"],
+      "Resource": "*",
+      "Condition": {"StringEquals": {"aws:RequestedRegion": "ap-southeast-1"}}
+    },
+    {
+      "Sid": "CreateDevEvidenceBucket",
+      "Effect": "Allow",
+      "Action": "s3:CreateBucket",
+      "Resource": "arn:aws:s3:::velura-sim-dev-${aws:PrincipalAccount}-*",
+      "Condition": {"StringEquals": {"s3:LocationConstraint": "ap-southeast-1"}}
+    },
+    {
+      "Sid": "ConfigureOwnedDevEvidenceBucket",
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket", "s3:PutBucketOwnershipControls", "s3:PutBucketPublicAccessBlock", "s3:GetBucketPublicAccessBlock", "s3:PutEncryptionConfiguration", "s3:GetEncryptionConfiguration", "s3:PutBucketPolicy", "s3:GetBucketPolicy", "s3:PutLifecycleConfiguration", "s3:GetLifecycleConfiguration"],
+      "Resource": "arn:aws:s3:::velura-sim-dev-${aws:PrincipalAccount}-*",
+      "Condition": {"StringEquals": {"aws:RequestedRegion": "ap-southeast-1", "s3:ResourceAccount": "${aws:PrincipalAccount}"}}
+    },
+    {
+      "Sid": "ReplayOnly",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::velura-sim-dev-${aws:PrincipalAccount}-*/replay/*",
+      "Condition": {"StringEquals": {"aws:RequestedRegion": "ap-southeast-1", "s3:ResourceAccount": "${aws:PrincipalAccount}"}, "Bool": {"aws:SecureTransport": "true"}}
+    }
+  ]
+}

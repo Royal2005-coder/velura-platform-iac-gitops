@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Velura | Giám sát MLOps ngân hàng</title>
+<meta name="description" content="Theo dõi quyết định giao dịch mô phỏng và các kiểm tra độc lập của Spark, Feast và Databricks.">
+<style>
+:root {
+  --paper: #eef2f7; --surface: #fcfdff; --ink: #101d32; --muted: #506078;
+  --rule: #c8d2e0; --night-rule: #3c4d6a; --pale: #c0cde1;
+  --live: #194fbe; --sky: #8fbaff; --gold: #ffca62; --rose: #ff9296;
+  --error: #a21b32; --warn: #865000; --error-bg: #ffe6ea;
+  --body: system-ui, sans-serif; --number: ui-monospace, Consolas, monospace;
+  --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px;
+  --space-lg: 24px; --space-xl: 40px; --inset: var(--space-lg);
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.5 var(--body); font-variant-numeric: tabular-nums; }
+h1, h2, h3, p, dl, dd { margin: 0; }
+h1, h2, h3 { min-width: 0; overflow-wrap: break-word; line-height: 1.3; text-wrap: balance; }
+h1 { font-size: 1.75rem; letter-spacing: -.03em; }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1.125rem; }
+small, dt, .meta, footer, .stamp { color: var(--muted); font-size: .875rem; }
+dd { font: 700 1.25rem/1.3 var(--number); overflow-wrap: anywhere; }
+.wrap { width: calc(100% - 2 * var(--inset)); max-width: 76rem; margin-inline: auto; }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs) var(--space-md); }
+header { background: var(--surface); border-bottom: 1px solid var(--rule); }
+header .wrap { min-height: 4rem; padding-block: var(--space-sm); }
+.brand { font-size: 1.25rem; font-weight: 700; letter-spacing: -.03em; }
+.brand svg { color: var(--live); width: 2rem; height: 2rem; }
+.intro { margin-block: var(--space-lg) var(--space-md); }
+.synthetic { color: var(--live); font-weight: 600; }
+#notice { padding: var(--space-sm) var(--inset); background: var(--error-bg); color: var(--error); font-weight: 600; }
+.stamp { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2xs) var(--space-sm); }
+.state { font-weight: 700; }
+[data-state="ok"] { color: var(--live); }
+[data-state="late"] { color: var(--warn); }
+[data-state="error"] { color: var(--error); }
+#replay { padding: var(--inset); color: var(--surface); background: var(--ink); }
+#replay :is(dt, .stamp) { color: var(--pale); }
+#replay [data-state="ok"] { color: var(--sky); }
+#replay [data-state="late"] { color: var(--gold); }
+#replay [data-state="error"] { color: var(--rose); }
+.summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-lg); margin-top: var(--space-lg); align-items: center; }
+.total { border-right: 1px solid var(--night-rule); padding-right: var(--space-lg); }
+.total dd { font-size: 2.75rem; color: var(--gold); letter-spacing: -.04em; }
+.total .row { justify-content: start; }
+.total .row dd { font-size: 1.125rem; color: var(--surface); }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); }
+.trio dd { margin-top: var(--space-2xs); font-size: 1.5rem; }
+.track { display: flex; height: 1rem; background: var(--night-rule); margin-bottom: var(--space-md); }
+.track span { flex-basis: 0; }
+.track span, .decisions dt::before { background: var(--series); }
+.decisions dt::before { content: ''; display: inline-block; width: .625rem; height: .625rem; margin-right: var(--space-xs); }
+.decisions :is(span, div):nth-child(1) { --series: var(--sky); }
+.decisions :is(span, div):nth-child(2) { --series: var(--gold); }
+.decisions :is(span, div):nth-child(3) { --series: var(--rose); }
+.checks { margin-block: var(--space-lg) var(--space-md); }
+.panels { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--space-md); }
+.panels article { padding: var(--inset); background: var(--surface); border-top: 2px solid var(--ink); }
+.panels .stamp { margin-top: var(--space-2xs); }
+.flow { margin-block: var(--space-lg); }
+.flow dt { display: flex; align-items: center; gap: var(--space-sm); color: var(--live); font-weight: 700; }
+.flow div:not(:last-child) dt::after { content: ''; flex: 1; height: .625rem; background: var(--live); clip-path: polygon(0 43%, calc(100% - 7px) 43%, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, calc(100% - 7px) 57%, 0 57%); }
+.details { border-top: 1px solid var(--rule); padding-top: var(--space-sm); }
+.details dd { font-size: 1.125rem; }
+.events { margin-top: var(--space-md); }
+.events .row { padding-block: var(--space-xs); border-top: 1px solid var(--rule); }
+.events .row:last-child { padding-bottom: 0; }
+.events dt { flex: 1; }
+.service { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; align-items: center; gap: var(--space-xs) var(--space-md); border-bottom: 1px solid var(--rule); padding: var(--space-md) var(--inset); }
+#feast { margin-top: var(--space-md); border-top: 2px solid var(--ink); }
+footer { padding-block: var(--space-md) var(--space-lg); }
+@media (max-width: 60rem) {
+  .panels, .summary { grid-template-columns: minmax(0, 1fr); }
+  .total { border-right: 0; padding-right: 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-sm); }
+  .service { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 0; }
+  .service p { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 38rem) {
+  :root { --inset: var(--space-md); }
+  h1 { font-size: 1.5rem; }
+  .service { grid-template-columns: minmax(0, 1fr); }
+  .trio { gap: var(--space-xs); }
+  .trio dd { font-size: 1.125rem; }
+  .trio > div { display: flex; flex-direction: column; justify-content: space-between; }
+  .decisions .trio, .details { grid-template-columns: minmax(0, 1fr); }
+  .decisions .trio > div, .details > div { flex-direction: row; align-items: baseline; gap: var(--space-xs); }
+  .flow div:not(:last-child) dt { gap: var(--space-2xs); }
+  .flow div:not(:last-child) dt::after { min-width: .75rem; }
+  .total dd { font-size: 2rem; }
+  .events dt { flex-basis: 60%; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap row">
+    <div class="row brand">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+        <path d="M2 5l12 22h4L30 5M10 5l6 11 6-11"/>
+      </svg>
+      Velura
+    </div>
+    <p class="meta" id="readout" role="status">Đang tải số liệu…</p>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro row">
+    <h1>Giám sát MLOps ngân hàng</h1>
+    <p class="synthetic">Dữ liệu giả lập, không có giao dịch thật</p>
+  </div>
+  <noscript>Cần bật JavaScript để tải số liệu.</noscript>
+  <p id="notice" role="alert" hidden></p>
+  <section id="replay">
+    <div class="row">
+      <h2>Phát lại giao dịch</h2>
+      <div class="stamp"><span class="state"></span><time></time></div>
+    </div>
+    <div class="summary">
+      <dl class="total">
+        <div><dt>Tổng giao dịch</dt><dd data-key="total">—</dd></div>
+        <div class="row"><dt>Cảnh báo</dt><dd data-key="alerts">—</dd></div>
+      </dl>
+      <div class="decisions">
+        <div class="track" aria-hidden="true"><span></span><span></span><span></span></div>
+        <dl class="trio">
+          <div><dt>Phê duyệt</dt><dd data-key="approve">—</dd></div>
+          <div><dt>Xác thực bổ sung</dt><dd data-key="step_up">—</dd></div>
+          <div><dt>Từ chối</dt><dd data-key="decline">—</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+  <section>
+    <div class="row checks">
+      <h2>Kiểm tra độc lập</h2>
+      <p class="meta">Mỗi tác vụ có lịch chạy và kết quả riêng.</p>
+    </div>
+    <div class="panels">
+      <article id="batch">
+        <h3>Airflow · Spark · Delta</h3>
+        <div class="stamp"><span class="state"></span><time></time></div>
+        <dl class="trio flow">
+          <div><dt>Bronze</dt><dd data-key="bronze">—</dd></div>
+          <div><dt>Silver</dt><dd data-key="silver">—</dd></div>
+          <div><dt>Gold</dt><dd data-key="gold">—</dd></div>
+        </dl>
+        <dl class="trio details">
+          <div><dt>Bảng</dt><dd data-key="tables">—</dd></div>
+          <div><dt>Phép kiểm tra</dt><dd data-key="checks">—</dd></div>
+          <div><dt>Mẫu</dt><dd data-key="samples">—</dd></div>
+        </dl>
+      </article>
+      <article id="stream">
+        <h3>Kafka · Flink CEP</h3>
+        <div class="stamp"><span class="state"></span><time></time></div>
+        <dl class="events">
+          <div class="row"><dt>Sự kiện</dt><dd data-key="events">—</dd></div>
+          <div class="row"><dt>Cảnh báo</dt><dd data-key="alerts">—</dd></div>
+          <div class="row"><dt>Sai lệch khi đối chiếu</dt><dd data-key="mismatches">—</dd></div>
+          <div class="row"><dt>Phát hiện chuỗi sự kiện trước và sau khi khởi động lại</dt><dd data-key="recovered">—</dd></div>
+        </dl>
+      </article>
+    </div>
+    <article id="shadow" style="padding:20px;background:var(--surface);border-top:2px solid var(--ink);margin-top:16px">
+      <h3>Đánh giá ngoại tuyến · Chưa thay mô hình đang chạy</h3>
+      <div class="stamp"><span class="state"></span><time></time></div>
+      <dl class="trio">
+        <div><dt>PR-AUC ứng viên</dt><dd data-key="candidate">—</dd></div>
+        <div><dt>PR-AUC hiện tại</dt><dd data-key="champion">—</dd></div>
+        <div><dt>PSI lớn nhất</dt><dd data-key="psi">—</dd></div>
+      </dl>
+      <p>Tập kiểm thử: <b data-key="rows">—</b> giao dịch, <b data-key="frauds">—</b> ca gian lận. PSI so sánh <b data-key="features">—</b> đặc trưng giữa tập xác thực và kiểm thử.</p>
+    </article>
+    <article class="service" id="feast">
+      <h3>Feast</h3>
+      <p>Nạp đặc trưng vào kho trực tuyến</p>
+      <div class="stamp"><span class="state"></span><time></time></div>
+    </article>
+    <article class="service" id="bridge">
+      <h3>Databricks</h3>
+      <p>Đối chiếu Unity Catalog và MLflow</p>
+      <div class="stamp"><span class="state"></span><time></time></div>
+    </article>
+  </section>
+</main>
+<footer class="wrap row">
+  <span>Giờ Việt Nam (UTC+7)</span><span>Tự cập nhật mỗi 60 giây</span>
+</footer>
+<script>
+'use strict';
+const maxAgeMinutes = { replay: 90, batch: 26 * 60, stream: 26 * 60, feast: 90, bridge: 8 * 60, shadow: 7 * 24 * 60 };
+const numbers = new Intl.NumberFormat('vi-VN');
+const dates = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'medium'
+});
+const notice = document.getElementById('notice');
+const readout = document.getElementById('readout');
+const segments = document.querySelectorAll('.track span');
+const isCount = n => Number.isSafeInteger(n) && n >= 0;
+
+function render(id, data, now, offline) {
+  const section = document.getElementById(id);
+  const state = section.querySelector('.state');
+  const time = section.querySelector('time');
+  const fields = section.querySelectorAll('[data-key]');
+  const validTime = isCount(data?.ts) && data.ts <= 8640000000000;
+  time.textContent = validTime ? dates.format(data.ts * 1000) : '';
+  let complete = validTime && typeof data.failed === 'boolean';
+  for (const field of fields) {
+    const value = data?.[field.dataset.key];
+    if (!isCount(value)) complete = false;
+    const decimal = ['candidate', 'champion', 'psi'].includes(field.dataset.key);
+    field.textContent = !isCount(value) ? '—' : decimal ? (value / 10000).toFixed(4) : numbers.format(value);
+  }
+  if (id === 'replay') {
+    const counts = [data?.approve, data?.step_up, data?.decline];
+    const balanced = complete && counts[0] + counts[1] + counts[2] === data.total;
+    segments.forEach((segment, i) => { segment.style.flexGrow = balanced ? counts[i] : 0; });
+  }
+  const stale = validTime && now - data.ts * 1000 > maxAgeMinutes[id] * 60000;
+  let label, tone;
+  if (offline) [label, tone] = ['Không tải được', 'error'];
+  else if (data == null) [label, tone] = ['Chưa có dữ liệu', 'missing'];
+  else if (data.failed === true) [label, tone] = [stale ? 'Thất bại, quá hạn' : 'Thất bại', 'error'];
+  else if (!complete) [label, tone] = ['Dữ liệu không hợp lệ', 'error'];
+  else if (id === 'stream' && data.mismatches > 0) [label, tone] = ['Sai lệch', 'error'];
+  else if (stale) [label, tone] = ['Quá hạn', 'late'];
+  else [label, tone] = ['Thành công', 'ok'];
+  state.dataset.state = tone;
+  state.textContent = label;
+}
+
+async function refresh() {
+  let snapshot;
+  try {
+    const response = await fetch('/metrics.json', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('HTTP');
+    const body = await response.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('JSON');
+    snapshot = body;
+  } catch (error) {
+    notice.textContent = error instanceof SyntaxError || error.message === 'JSON'
+      ? 'Dữ liệu trả về không hợp lệ. Hệ thống sẽ tự thử lại.'
+      : 'Không tải được số liệu. Kiểm tra kết nối mạng. Hệ thống sẽ tự thử lại.';
+  }
+  const now = Date.now();
+  notice.hidden = Boolean(snapshot);
+  readout.textContent = snapshot ? `Đã tải lúc ${dates.format(now)}` : 'Lỗi cập nhật';
+  for (const id of Object.keys(maxAgeMinutes)) render(id, snapshot?.[id], now, !snapshot);
+}
+refresh();
+setInterval(refresh, 60000);
+</script>
+</body>
+</html>

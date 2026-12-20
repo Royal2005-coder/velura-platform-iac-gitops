@@ -1,0 +1,8 @@
+crds: {enabled: true, keep: true}
+nodeSelector: &node {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+resources: &budget
+  requests: {cpu: 20m, memory: 64Mi}
+  limits: {cpu: 300m, memory: 160Mi}
+webhook: {nodeSelector: *node, resources: *budget}
+cainjector: {nodeSelector: *node, resources: *budget}
+startupapicheck: {nodeSelector: *node, resources: *budget}

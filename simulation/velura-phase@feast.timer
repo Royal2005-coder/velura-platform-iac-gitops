@@ -1,0 +1,7 @@
+[Unit]
+Description=Velura scheduled feast validation
+[Timer]
+OnCalendar=*-*-* *:18:00 Asia/Ho_Chi_Minh
+Persistent=false
+[Install]
+WantedBy=timers.target

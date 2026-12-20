@@ -1,0 +1,7 @@
+[Unit]
+Description=Check replay health locally after the hourly simulation
+[Timer]
+OnCalendar=*-*-* *:30:00
+Persistent=true
+[Install]
+WantedBy=timers.target

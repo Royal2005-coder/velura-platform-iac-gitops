@@ -1,0 +1,7 @@
+[Unit]
+Description=Velura scheduled stream validation
+[Timer]
+OnCalendar=*-*-* 04:22:00 Asia/Ho_Chi_Minh
+Persistent=false
+[Install]
+WantedBy=timers.target

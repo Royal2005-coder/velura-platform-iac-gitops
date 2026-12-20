@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: Pod
+metadata: {name: support-agent, namespace: velura-sim, labels: {app: support-agent}}
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 360
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+  securityContext: {runAsUser: 10001, runAsNonRoot: true, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: agent
+      image: python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+      command: [sleep, '355']
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {cpu: 500m, memory: 768Mi, ephemeral-storage: 64Mi}}
+      env:
+        - {name: PYTHONPATH, value: '/assets/lib:/libexec:/tmp/ml:/tmp/ml/jobs:/tmp/agents/eval'}
+        - {name: OPENBLAS_NUM_THREADS, value: '1'}
+        - {name: OMP_NUM_THREADS, value: '1'}
+        - {name: TOKENIZERS_PARALLELISM, value: 'false'}
+      volumeMounts:
+        - {name: assets, mountPath: /assets, readOnly: true}
+        - {name: runtime, mountPath: /libexec, subPath: lib, readOnly: true}
+        - {name: work, mountPath: /tmp}
+    - name: llm
+      image: ghcr.io/ggml-org/llama.cpp@sha256:7b242620b123cbc1e23550cef5479533e33e11b23dd48eeda4c2af892f1f6ddc
+      args: [--host, '127.0.0.1', --port, '8181', -m, /assets/SmolLM2-360M-Instruct-Q5_K_M.gguf, -c, '1024', -t, '2', -tb, '2', -np, '1', -ngl, '0']
+      readinessProbe:
+        exec: {command: [curl, -fsS, http://127.0.0.1:8181/health]}
+        periodSeconds: 2
+        timeoutSeconds: 2
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 500m, memory: 512Mi}, limits: {cpu: 1500m, memory: 1280Mi, ephemeral-storage: 64Mi}}
+      volumeMounts:
+        - {name: assets, mountPath: /assets, readOnly: true}
+        - {name: cache, mountPath: /tmp}
+  volumes:
+    - {name: assets, persistentVolumeClaim: {claimName: support-models, readOnly: true}}
+    - {name: runtime, persistentVolumeClaim: {claimName: replay, readOnly: true}}
+    - {name: work, emptyDir: {sizeLimit: 32Mi}}
+    - {name: cache, emptyDir: {sizeLimit: 32Mi}}

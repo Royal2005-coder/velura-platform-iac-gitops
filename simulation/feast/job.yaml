@@ -1,0 +1,51 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {generateName: feast-, namespace: velura-sim}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 240
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata: {labels: {app: feast}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020}
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: redis
+          restartPolicy: Always
+          image: redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+          command: [redis-server, --bind, 127.0.0.1, --protected-mode, 'yes', --save, '', --maxmemory, 64mb, --maxmemory-policy, noeviction]
+          startupProbe:
+            exec: {command: [redis-cli, ping]}
+            periodSeconds: 1
+          securityContext: &restricted {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources: {requests: {cpu: 50m, memory: 32Mi}, limits: {cpu: 250m, memory: 128Mi, ephemeral-storage: 64Mi}}
+      containers:
+        - name: feast
+          image: python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+          command: [python, -Bu, /app/materialize.py]
+          workingDir: /tmp
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONPATH, value: /libexec}
+            - {name: FEAST_USAGE, value: 'False'}
+            - {name: OPENBLAS_NUM_THREADS, value: '1'}
+            - {name: OMP_NUM_THREADS, value: '1'}
+            - {name: ARROW_NUM_THREADS, value: '1'}
+          envFrom: [{configMapRef: {name: feast-run}}]
+          resources: {requests: {cpu: 500m, memory: 640Mi}, limits: {cpu: 1750m, memory: 1920Mi, ephemeral-storage: 512Mi}}
+          securityContext: *restricted
+          volumeMounts:
+            - {name: code, mountPath: /app, readOnly: true}
+            - {name: replay, mountPath: /source, subPath: corpus/source, readOnly: true}
+            - {name: data, mountPath: /libexec, subPath: lib, readOnly: true}
+            - {name: data, mountPath: /results, subPath: results}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: code, configMap: {name: feast-code}}
+        - {name: replay, persistentVolumeClaim: {claimName: replay, readOnly: true}}
+        - {name: data, persistentVolumeClaim: {claimName: feast-data}}
+        - {name: tmp, emptyDir: {sizeLimit: 400Mi}}

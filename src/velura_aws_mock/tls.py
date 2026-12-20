@@ -31,6 +31,8 @@ def generate_self_signed_cert(
     out.mkdir(parents=True, exist_ok=True)
     cert_path = out / "velura-emulator-ca.pem"
     key_path = out / "velura-emulator-key.pem"
+    if cert_path.exists() and key_path.exists():
+        return cert_path, key_path
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     subject = issuer = x509.Name(
@@ -44,6 +46,10 @@ def generate_self_signed_cert(
     san = x509.SubjectAlternativeName(
         [
             x509.DNSName("localhost"),
+            x509.DNSName("aws-emulator-host"),
+            x509.DNSName("aws-emulator-host.banking-core.svc.cluster.local"),
+            x509.DNSName("aws-emulator-host.streaming-data.svc.cluster.local"),
+            x509.DNSName("aws-emulator-host.aiops-agents.svc.cluster.local"),
             x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
         ]
     )

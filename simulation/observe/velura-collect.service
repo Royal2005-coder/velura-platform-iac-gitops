@@ -1,0 +1,8 @@
+[Service]
+WorkingDirectory=%h/aws-databrick-banking-mlops/velura-platform-iac-gitops/simulation/observe
+UMask=0077
+NoNewPrivileges=true
+MemoryMax=192M
+TasksMax=128
+Type=oneshot
+ExecStart=/usr/bin/python3 collect.py

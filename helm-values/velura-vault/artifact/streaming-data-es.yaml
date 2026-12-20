@@ -1,0 +1,52 @@
+{
+  "apiVersion": "external-secrets.io/v1beta1",
+  "kind": "ExternalSecret",
+  "metadata": {
+    "namespace": "streaming-data",
+    "name": "streaming-data-credentials"
+  },
+  "spec": {
+    "data": [
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "aws/outbox-shipper",
+          "metadataPolicy": "None",
+          "property": "access_key_id"
+        },
+        "secretKey": "s3_access_key_id"
+      },
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "aws/outbox-shipper",
+          "metadataPolicy": "None",
+          "property": "secret_access_key"
+        },
+        "secretKey": "s3_secret_access_key"
+      },
+      {
+        "remoteRef": {
+          "conversionStrategy": "Default",
+          "decodingStrategy": "None",
+          "key": "aws/outbox-shipper",
+          "metadataPolicy": "None",
+          "property": "ca_crt"
+        },
+        "secretKey": "aws_emulator_ca_crt"
+      }
+    ],
+    "refreshInterval": "15m",
+    "secretStoreRef": {
+      "kind": "ClusterSecretStore",
+      "name": "velura-streaming-data"
+    },
+    "target": {
+      "creationPolicy": "Owner",
+      "deletionPolicy": "Retain",
+      "name": "streaming-data-secrets"
+    }
+  }
+}

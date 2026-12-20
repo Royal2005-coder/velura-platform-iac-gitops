@@ -102,8 +102,35 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: velura-vault
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data-platform
+          podSelector:
+            matchLabels:
+              app: velura-backup-mlflow
       ports:
         - {port: 9000, protocol: TCP}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: velura-backup-ingress-postgres
+  namespace: database
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: velura-sim
+          podSelector:
+            matchLabels:
+              app: velura-backup
+      ports:
+        - {port: 5432, protocol: TCP}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

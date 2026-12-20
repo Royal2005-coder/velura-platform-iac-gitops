@@ -1,0 +1,9 @@
+kserve:
+  controller:
+    deploymentMode: Standard
+    gateway: {disableIngressCreation: true}
+    nodeSelector: {kubernetes.io/hostname: ai1-optiplex-tower-plus-7020}
+    rbacProxy:
+      resources:
+        requests: {cpu: 20m, memory: 48Mi}
+        limits: {cpu: 100m, memory: 96Mi}

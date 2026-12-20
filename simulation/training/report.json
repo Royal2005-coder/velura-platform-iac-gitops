@@ -1,0 +1,250 @@
+{
+  "features": [
+    "txn_count_30d",
+    "distinct_merchants_30d",
+    "avg_amount_90d",
+    "std_amount_90d",
+    "ecom_ratio_90d",
+    "foreign_txn_ratio_90d",
+    "dispute_count_180d",
+    "auth_count_10m_now",
+    "amount_sum_1h_now",
+    "distinct_merchants_1h_now",
+    "distinct_units_1h_now",
+    "days_since_last_active",
+    "amount",
+    "amount_to_avg_ratio",
+    "days_since_card_issue",
+    "is_new_device",
+    "is_ecom",
+    "is_foreign",
+    "is_night",
+    "is_otp"
+  ],
+  "feature_service": "fraud_model_v1",
+  "windows": {
+    "train": [
+      "2026-01-01",
+      "2026-04-11"
+    ],
+    "valid": [
+      "2026-06-10",
+      "2026-07-10"
+    ],
+    "test": [
+      "2026-07-10",
+      "2026-08-16"
+    ]
+  },
+  "label_as_of": "2026-10-15",
+  "train_label_as_of": "2026-06-10",
+  "counts": {
+    "train": {
+      "rows": 41454,
+      "frauds": 126
+    },
+    "valid": {
+      "rows": 12664,
+      "frauds": 40
+    },
+    "test": {
+      "rows": 15290,
+      "frauds": 44
+    }
+  },
+  "corpus": {
+    "authorizations": 122061,
+    "invalid_quarantined": 1,
+    "retries": 1785,
+    "transactions": 120275,
+    "late_over_5m": 2248,
+    "exports": 122672,
+    "duplicate_exports": 2397,
+    "disputes": 455,
+    "confirmed_fraud": 357,
+    "app_events": 69721,
+    "sessions": 30227,
+    "ato_sessions": 306
+  },
+  "batch_report_positives": 357,
+  "point_in_time_rows": 69408,
+  "leakage_audit": {
+    "features": 20,
+    "rows": 69408,
+    "sampled": 705,
+    "mismatches": {},
+    "examples": [],
+    "passed": true
+  },
+  "leakage_control": {
+    "sampled": 300,
+    "passed": false,
+    "mismatches": {
+      "stats_not_strictly_before_payment": 1978,
+      "avg_amount_90d": 299,
+      "std_amount_90d": 299,
+      "ecom_ratio_90d": 258,
+      "foreign_txn_ratio_90d": 109,
+      "days_since_last_active": 299,
+      "txn_count_30d": 235,
+      "distinct_merchants_30d": 215,
+      "auth_count_10m_now": 4,
+      "amount_sum_1h_now": 9,
+      "distinct_merchants_1h_now": 9,
+      "distinct_units_1h_now": 9,
+      "dispute_count_180d": 4,
+      "is_new_device": 1
+    }
+  },
+  "null_share_train": {
+    "txn_count_30d": 0.0817,
+    "distinct_merchants_30d": 0.0817,
+    "avg_amount_90d": 0.0817,
+    "std_amount_90d": 0.0817,
+    "ecom_ratio_90d": 0.0817,
+    "foreign_txn_ratio_90d": 0.0817,
+    "dispute_count_180d": 0.0817,
+    "auth_count_10m_now": 0.0,
+    "amount_sum_1h_now": 0.0,
+    "distinct_merchants_1h_now": 0.0,
+    "distinct_units_1h_now": 0.0,
+    "days_since_last_active": 0.0817,
+    "amount": 0.0,
+    "amount_to_avg_ratio": 0.0817,
+    "days_since_card_issue": 0.0,
+    "is_new_device": 0.0,
+    "is_ecom": 0.0,
+    "is_foreign": 0.0,
+    "is_night": 0.0,
+    "is_otp": 0.0
+  },
+  "single_feature_auc": {
+    "txn_count_30d": 0.5059,
+    "distinct_merchants_30d": 0.5077,
+    "avg_amount_90d": 0.5105,
+    "std_amount_90d": 0.5158,
+    "ecom_ratio_90d": 0.5048,
+    "foreign_txn_ratio_90d": 0.5286,
+    "dispute_count_180d": 0.5084,
+    "auth_count_10m_now": 0.5006,
+    "amount_sum_1h_now": 0.5005,
+    "distinct_merchants_1h_now": 0.5005,
+    "distinct_units_1h_now": 0.5005,
+    "days_since_last_active": 0.5103,
+    "amount": 0.5161,
+    "amount_to_avg_ratio": 0.5168,
+    "days_since_card_issue": 0.5243,
+    "is_new_device": 0.9331,
+    "is_ecom": 0.6288,
+    "is_foreign": 0.5559,
+    "is_night": 0.5097,
+    "is_otp": 0.6417
+  },
+  "gain_importance": {
+    "is_new_device": 0.5076,
+    "avg_amount_90d": 0.1329,
+    "ecom_ratio_90d": 0.1186,
+    "txn_count_30d": 0.087,
+    "std_amount_90d": 0.04,
+    "days_since_card_issue": 0.0289,
+    "foreign_txn_ratio_90d": 0.0213,
+    "days_since_last_active": 0.0159,
+    "distinct_merchants_30d": 0.0129,
+    "is_foreign": 0.0103,
+    "amount": 0.0098,
+    "amount_to_avg_ratio": 0.0076,
+    "is_otp": 0.0063,
+    "is_ecom": 0.0007
+  },
+  "champion": {
+    "version": "5a953f3c871b17ed38a956bc6a3504063ff7ae63f79f89c0db7875e14988052e",
+    "live_version": "5a953f3c871b17ed38a956bc6a3504063ff7ae63f79f89c0db7875e14988052e",
+    "reproduces_live": true
+  },
+  "metrics": {
+    "candidate": {
+      "pr_auc": 0.8385745459888281,
+      "roc_auc": 0.973220993882151,
+      "recall_at_1pct_fpr": 0.9090909090909091,
+      "precision_at_t_high": 0.7843137254901961,
+      "recall_at_t_high": 0.9090909090909091,
+      "decline_rate": 0.0033355134074558534,
+      "step_up_rate": 0.0092217135382603,
+      "test_rows": 15290.0,
+      "test_fraud_rate": 0.0028776978417266188,
+      "t_low": 0.0003551682166289538,
+      "t_high": 0.011110885068774223
+    },
+    "champion": {
+      "pr_auc": 0.007937614458876785,
+      "roc_auc": 0.5891373892406949,
+      "recall_at_1pct_fpr": 0.06818181818181818,
+      "precision_at_t_high": 0.06451612903225806,
+      "recall_at_t_high": 0.045454545454545456,
+      "decline_rate": 0.002027468933943754,
+      "step_up_rate": 0.007848266841072597,
+      "test_rows": 15290.0,
+      "test_fraud_rate": 0.0028776978417266188,
+      "t_low": 0.013226760551333427,
+      "t_high": 0.02888602577149868
+    }
+  },
+  "pr_auc_gain": 0.8306369315299513,
+  "gain_ci": {
+    "resamples": 500,
+    "gain_p05": 0.7199571279785428,
+    "gain_p50": 0.8346606289429674,
+    "gain_p95": 0.9125305303256863
+  },
+  "input_psi_valid_to_test": {
+    "txn_count_30d": 0.0008,
+    "distinct_merchants_30d": 0.0015,
+    "avg_amount_90d": 0.0016,
+    "std_amount_90d": 0.0021,
+    "ecom_ratio_90d": 0.0046,
+    "foreign_txn_ratio_90d": 0.0007,
+    "dispute_count_180d": 0.0009,
+    "auth_count_10m_now": 0.0002,
+    "amount_sum_1h_now": 0.0,
+    "distinct_merchants_1h_now": 0.0,
+    "distinct_units_1h_now": 0.0,
+    "days_since_last_active": 0.0015,
+    "amount": 0.0007,
+    "amount_to_avg_ratio": 0.0005,
+    "days_since_card_issue": 0.0022,
+    "is_new_device": 0.0002,
+    "is_ecom": 0.0,
+    "is_foreign": 0.0,
+    "is_night": 0.0,
+    "is_otp": 0.0
+  },
+  "gates": {
+    "upstream_contract": true,
+    "labels_match_batch_report": true,
+    "train_labels_mature": true,
+    "embargo_before_validation": true,
+    "eval_labels_mature": true,
+    "splits_ordered": true,
+    "enough_frauds": true,
+    "no_feature_leakage": true,
+    "leak_control_detected": true,
+    "nulls_within_limits": true,
+    "no_label_proxy_feature": true,
+    "inputs_stable": true,
+    "baseline_is_live_champion": true,
+    "upstream_promotion_rule": true,
+    "gain_confident": true
+  },
+  "promotable": true,
+  "blocked_by": [],
+  "candidate": {
+    "sha256": "b7ea1f798dc6250dc4f81e2affd3af8c48c98b2eae5490a6f420c6f4b9009e5c",
+    "status": "shadow_only"
+  },
+  "promoted": false,
+  "max_rss_mib": 795,
+  "seconds": 17.0,
+  "job": "job.batch/train20-7k9wb",
+  "replay": "replay-29962747",
+  "upstream": "7d98a161de54e34230b429293e6a4315e0c8ed3f"
+}

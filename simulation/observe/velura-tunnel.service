@@ -1,0 +1,11 @@
+[Service]
+WorkingDirectory=%h/aws-databrick-banking-mlops/velura-platform-iac-gitops/simulation/observe
+UMask=0077
+NoNewPrivileges=true
+MemoryMax=192M
+TasksMax=128
+ExecStart=%h/.local/state/velura-observe/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:18749
+Restart=always
+RestartSec=20
+[Install]
+WantedBy=default.target
