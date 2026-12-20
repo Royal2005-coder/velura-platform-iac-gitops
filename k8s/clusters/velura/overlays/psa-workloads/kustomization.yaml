@@ -5,9 +5,9 @@ kind: Kustomization
 # and the velura-sim redis used by the bankops mirror). The partial Deployment
 # objects are applied server-side (Flux SSA) and only set the securityContext
 # fields required by the restricted profile; image/env/resources stay owned by
-# the original installer. The velura-sim RoleBinding lets the data-platform
-# tenant SA manage this Deployment in that namespace.
+# the original installer. The velura-sim RoleBinding lives in
+# k8s/flux-fleet/tenants/data-platform.yaml (applied by the fleet before this
+# Kustomization) and lets the data-platform tenant SA manage that Deployment.
 resources:
-  - rb-velura-sim.yaml
   - cache-deployer-deployment.yaml
   - redis.yaml

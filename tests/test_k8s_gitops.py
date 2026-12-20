@@ -536,7 +536,7 @@ def test_psa_enforce_ml_namespaces_and_workloads() -> None:
     # data-platform tenant.
     overlay_dir = REPO_ROOT / "k8s/clusters/velura/overlays/psa-workloads"
     overlay = (overlay_dir / "kustomization.yaml").read_text(encoding="utf-8")
-    for res in ("rb-velura-sim.yaml", "cache-deployer-deployment.yaml", "redis.yaml"):
+    for res in ("cache-deployer-deployment.yaml", "redis.yaml"):
         assert res in overlay
         assert (overlay_dir / res).exists()
     cache = (overlay_dir / "cache-deployer-deployment.yaml").read_text(encoding="utf-8")
@@ -546,6 +546,9 @@ def test_psa_enforce_ml_namespaces_and_workloads() -> None:
     redis = (overlay_dir / "redis.yaml").read_text(encoding="utf-8")
     assert "namespace: velura-sim" in redis
     assert "type: RuntimeDefault" in redis
+    tenants = (REPO_ROOT / "k8s/flux-fleet/tenants/data-platform.yaml").read_text(encoding="utf-8")
+    assert "name: velura-flux-data-platform-velura-sim" in tenants
+    assert "namespace: velura-sim" in tenants
     syncs = (REPO_ROOT / "k8s/flux-fleet/syncs/data-platform.yaml").read_text(encoding="utf-8")
     assert "name: velura-psa-workloads" in syncs
     assert "./k8s/clusters/velura/overlays/psa-workloads" in syncs
