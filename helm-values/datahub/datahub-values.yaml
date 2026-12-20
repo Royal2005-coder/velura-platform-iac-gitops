@@ -55,6 +55,13 @@ datahub-frontend:
   extraEnvs:
     - name: JAVA_TOOL_OPTIONS
       value: "-Xms128m -Xmx256m"
+    # The frontend image ships a default JAAS user.props (datahub:datahub).
+    # JAAS is disabled so that credential cannot be used; admins log in with
+    # the native DataHub account (urn:li:corpuser:datahub-admin@royalai.dev)
+    # whose password lives in Vault (kv velura/datahub/admin) and is synced
+    # into Secret datahub/datahub-admin-credentials by ESO.
+    - name: AUTH_JAAS_ENABLED
+      value: "false"
   resources:
     requests:
       cpu: 100m
