@@ -44,7 +44,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: submit
-              image: ghcr.io/royal2005-coder/velura-kfp-submit:1.0.0
+              image: ghcr.io/royal2005-coder/velura-kfp-submit:1.0.1
               command: [bash, -ec]
               args:
                 - |
