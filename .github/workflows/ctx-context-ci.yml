@@ -27,6 +27,10 @@ jobs:
       - name: Gate HEAD commit trailers
         run: |
           git log -1 --format=%B > /tmp/ctx-commit-msg
+          # ctx gate inspects staged files: stage only the paths HEAD changed.
+          git diff-tree --no-commit-id --name-only -r HEAD | while IFS= read -r f; do
+            git add -A -- "$f"
+          done
           tools/ctx/bin/ctx gate -m /tmp/ctx-commit-msg
       - name: Reindex decisions and compile context for key DataOps paths
         run: |
