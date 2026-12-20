@@ -38,6 +38,10 @@ spec:
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false
+          # ghcr.io packages are private; same pull secret as the velura-sim
+          # and data-platform namespaces.
+          imagePullSecrets:
+            - name: ghcr-pull
           securityContext:
             runAsNonRoot: true
             runAsUser: 10001
