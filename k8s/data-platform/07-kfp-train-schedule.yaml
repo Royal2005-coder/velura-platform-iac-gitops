@@ -4,6 +4,8 @@
 # run time from the ConfigMap generated from kfp/pipeline_bank_fraud.py (kept
 # byte-identical to simulation/kfp/pipeline_bank_fraud.py by the GitOps test);
 # no pipeline code is baked into the image and no pip install runs at run time.
+# The submit container uses the minimal velura-kfp-submit image (kfp SDK only);
+# pipeline steps run on ghcr.io/royal2005-coder/banking-ml-train:1.0.0 (ML_IMAGE).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -42,7 +44,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: submit
-              image: ghcr.io/royal2005-coder/banking-ml-train:1.0.0
+              image: ghcr.io/royal2005-coder/velura-kfp-submit:1.0.0
               command: [bash, -ec]
               args:
                 - |
