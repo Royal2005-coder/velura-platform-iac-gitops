@@ -573,9 +573,10 @@ def test_redpanda_console_kafka_ui() -> None:
     assert "name: kafka-console" in console
     assert "namespace: streaming-data" in console
     assert "docker.redpanda.com/redpandadata/console@sha256:" in console
-    assert "KAFKA_BROKERS" in console
-    assert "SCHEMA_REGISTRY_URLS" in console
-    assert "KAFKA_CONNECT_CLUSTERS" in console
+    assert "CONFIG_FILEPATH" in console
+    assert "name: kafka-console-config" in console
+    assert "schemaRegistry:" in console
+    assert "velura-iceberg-sink" in console
     assert "allowPrivilegeEscalation: false" in console
     assert 'drop: ["ALL"]' in console
     overlay = (REPO_ROOT / "k8s/clusters/velura/overlays/streaming-kafka/kustomization.yaml").read_text(encoding="utf-8")

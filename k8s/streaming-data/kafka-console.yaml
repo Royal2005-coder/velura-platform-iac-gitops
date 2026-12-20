@@ -4,6 +4,32 @@
 # whole streaming path can be debugged from one UI (topics, messages,
 # consumer groups, schemas, connectors, offsets/lag).
 apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-console-config
+  namespace: streaming-data
+  labels:
+    app: kafka-console
+    app.kubernetes.io/part-of: velura-data-platform
+data:
+  # Redpanda Console v2.8.5 config (CONFIG_FILEPATH). Env-var mapping flattens
+  # camelCase keys and cannot express schemaRegistry/connect.clusters, so the
+  # config file is the source of truth for these integrations.
+  config.yaml: |
+    kafka:
+      brokers:
+        - velura-kafka-kafka-bootstrap.streaming-data.svc.cluster.local:9092
+      schemaRegistry:
+        enabled: true
+        urls:
+          - http://schema-registry.streaming-data.svc.cluster.local:8081
+    connect:
+      enabled: true
+      clusters:
+        - name: velura-iceberg-sink
+          url: http://velura-iceberg-sink-connect-api.streaming-data.svc.cluster.local:8083
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: kafka-console
@@ -41,6 +67,10 @@ spec:
         app.kubernetes.io/part-of: velura-data-platform
     spec:
       automountServiceAccountToken: false
+      volumes:
+        - name: config
+          configMap:
+            name: kafka-console-config
       securityContext:
         runAsNonRoot: true
         runAsUser: 100
@@ -53,20 +83,17 @@ spec:
           image: docker.redpanda.com/redpandadata/console@sha256:da36b5c659d0dfb61e838787bd7722d9389da900b2f5c274ccb40aec69be7fdc
           imagePullPolicy: IfNotPresent
           env:
-            - name: KAFKA_BROKERS
-              value: velura-kafka-kafka-bootstrap.streaming-data.svc.cluster.local:9092
-            - name: SCHEMA_REGISTRY_ENABLED
-              value: "true"
-            - name: SCHEMA_REGISTRY_URLS
-              value: http://schema-registry.streaming-data.svc.cluster.local:8081
-            - name: KAFKA_CONNECT_ENABLED
-              value: "true"
-            - name: KAFKA_CONNECT_CLUSTERS
-              value: '{"velura-iceberg-sink":{"url":"http://velura-iceberg-sink-connect-api.streaming-data.svc.cluster.local:8083"}}'
+            - name: CONFIG_FILEPATH
+              value: /etc/console/config.yaml
           ports:
             - name: http
               containerPort: 8080
               protocol: TCP
+          volumeMounts:
+            - name: config
+              mountPath: /etc/console/config.yaml
+              subPath: config.yaml
+              readOnly: true
           readinessProbe:
             tcpSocket:
               port: 8080
