@@ -157,9 +157,9 @@ data:
     node-scheduler.include-coordinator=true
     http-server.http.port=8080
     discovery.uri=http://localhost:8080
-    query.max-memory=800MB
-    query.max-memory-per-node=800MB
-    query.max-total-memory=1100MB
+    query.max-memory=600MB
+    query.max-memory-per-node=600MB
+    query.max-total-memory=900MB
   node.properties: |
     node.environment=production
     node.id=velura-trino-1

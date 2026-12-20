@@ -87,9 +87,6 @@ spec:
   replicas: 1
   image: ghcr.io/royal2005-coder/velura-kafka-connect-iceberg:1.6.1
   bootstrapServers: velura-kafka-kafka-bootstrap:9092
-  configStorageTopic: velura-iceberg-sink-configs
-  offsetStorageTopic: velura-iceberg-sink-offsets
-  statusStorageTopic: velura-iceberg-sink-status
   externalConfiguration:
     env:
       - name: S3_ACCESS_KEY
