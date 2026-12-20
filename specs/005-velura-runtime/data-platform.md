@@ -469,3 +469,71 @@ topics and the MLflow registry.
   (only reachable after SSO); rotate it before exposing the UI to more users.
   DataHub has no NetworkPolicy in its namespace yet (see architecture gap
   register, ba-ailab comparison).
+
+## Hardening round 2 (2026-12-20): tenancy, guardrails, ESO, component split, DataOps
+
+### DataHub release fixed + admin rotated
+- HelmRelease `datahub` was rollback-looping: `datahubSystemUpdate.extraEnvs` duplicated
+  `METADATA_SERVICE_AUTH_ENABLED` (chart emits it once from global auth=false; SSA rejects
+  duplicate env keys). Fix: keep GMS auth disabled, remove the duplicate from values and flip
+  `env[0]` of both rendered system-update Jobs to `"true"` via HelmRelease `postRenderers`
+  kustomize patches. Release `datahub` v26/v27 deployed, HelmRelease `Ready=True`.
+- Default UI login came from the frontend image's JAAS `user.props` (`datahub:datahub`), not
+  from MySQL. Created native admin `datahub-admin@royalai.dev` (invite token Admin role +
+  `batchAssignRole`), then set `AUTH_JAAS_ENABLED=false`. Verified: old `datahub/datahub` -> 400
+  Invalid Credentials; new admin -> 200 and can create invite tokens (Admin role).
+  Password stored in Vault kv `velura/datahub/admin`, synced to Secret
+  `datahub/datahub-admin-credentials` by ESO.
+
+### Secrets via ESO (no imperative secrets left for the data platform)
+- Vault kubernetes-auth roles `eso-data-platform`, `eso-datahub`, `eso-observability` + policies
+  scoped to `data-platform/airflow`, `data-platform/ghcr-pull`, `datahub/admin`,
+  `datahub/ghcr-pull`, `observability/alertmanager` (`helm-values/velura-vault/configure.sh`).
+- Per-namespace ClusterSecretStores `velura-data-platform`, `velura-datahub`,
+  `velura-observability` (`helm-values/velura-vault/stores.sh`).
+- ExternalSecrets in `k8s/data-platform/10-external-secrets.yaml`: `airflow-secrets`,
+  `ghcr-pull` x2 (dockerconfigjson template), `datahub-admin-credentials`,
+  `alertmanager-config`. All `SecretSynced=True`, target Secrets owned by their ExternalSecret.
+- Note: original imperative `airflow-secrets` values were base64 text literals; Vault now holds
+  the decoded literals (Airflow pod restarted to pick them up, 2/2 Running).
+
+### Tenancy, guardrails, network
+- `k8s/policies/tenant-guard.yaml`: 4 ValidatingAdmissionPolicy + bindings (`failurePolicy: Fail`,
+  `Deny`, match namespaces labelled `velura.io/guard: enforced`): Ingress/HTTPRoute/Certificate
+  hosts must match `^([a-z0-9-]+\.)*royalai\.dev$`; Services must be `ClusterIP`. Tested live:
+  `evil.example.com` Ingress denied, NodePort Service denied, ClusterIP allowed.
+- `k8s/network-policies/datahub-netpol.yaml`: `datahub-allow-matrix` (intra-ns, data-platform
+  9002, observability 8080/9002/4319/9200, observability-sec OTLP, DNS, egress 443/6443).
+- `k8s/flux-fleet/tenants/data-platform.yaml`: SA `flux-data-platform` + least-privilege
+  ClusterRoles (core kinds, kubeflow narrow, cross-ns narrow, observability ESO, namespaces
+  patch-only, impersonation for kustomize-controller, flux-system HelmRepository/HelmChart
+  cleanup). All data-platform Kustomizations run as this SA.
+
+### Per-component Kustomizations + Airflow DAG repo
+- Replaced the two umbrella Kustomizations (`velura-data-platform`, `velura-streaming-data`)
+  with `deletionPolicy: Orphan` first (no resource pruning), then:
+  `velura-data-platform-{core,airflow,mlflow,kfp,backup,catalog,datahub-sync}`,
+  `velura-kafka`, `velura-schema-registry` (+ existing `velura-streaming-operator`), each with
+  its own overlay under `k8s/clusters/velura/overlays/`.
+- Airflow DAGs moved to `airflow/dags/*.py`; deployment runs `git-sync-dags`
+  (`registry.k8s.io/git-sync/git-sync:v4.3.0`, repo main, period 60s, root `/opt/airflow/dags`,
+  link `current`), `AIRFLOW__CORE__DAGS_FOLDER=/opt/airflow/dags/current/airflow/dags`.
+  Verified: pod 2/2 Running, `airflow dags list` shows `velura_bankops_health` from the git-sync path.
+  Contract `dags[].source` updated to `airflow/dags/velura_bankops_health.py`; CI `--check` green.
+
+### DataOps contracts + dbt + alert rules
+- `scripts/data-contracts/contracts.py` (generate / `--check` / `--verify-cluster`) with
+  `contracts/banking.yaml` (8 topics, 16 datasets, 1 model, 1 DAG) and generated artifacts
+  (`contracts/generated/*`, `dbt/models/sources.yml`); CI step `Validate data contracts (--check)`.
+- `dbt/` project (dbt-trino profile from env) with staging + marts models; runtime gated on Trino/HMS.
+- Alert rules: `observability/alert-rules/velura-data-platform.yaml` +
+  `scripts/alert-rules/check.py` (CI step `Validate alert rules`) + `tests/test_alert_rules.py`
+  (evaluates the 3 expressions against synthetic samples).
+- Diagrams: `docs/architecture/data-platform.{mmd,d2,py,puml}` + interactive
+  `velura-data-platform.html`.
+
+### Known follow-ups
+- Alert rule ConfigMap still rendered from the foundation observability overlay; migrate when
+  observability Kustomization moves into this repo.
+- Trino + Hive Metastore, Kafka Connect Iceberg sink, and `restricted` Pod Security enforce
+  remain gated on node memory (~80-88% used).

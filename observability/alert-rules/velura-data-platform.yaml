@@ -1,0 +1,32 @@
+# Data-platform alert group owned by the data-platform GitOps repository.
+# Mirrors the `velura-data-platform` group deployed to vmalert via the
+# foundation observability ConfigMap (velura-alert-rules); scripts/alert-rules/check.py
+# and tests/test_alert_rules.py validate this copy in CI.
+groups:
+  - name: velura-data-platform
+    interval: 30s
+    rules:
+      - alert: DataPlatformJobFailed
+        expr: kube_job_status_failed{namespace=~"datahub|data-platform|kubeflow", job_name=~"(velura-)?datahub-sync-.*|velura-backup-mlflow-.*|velura-bank-fraud-train-.*"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Data platform job failed: {{ $labels.namespace }}/{{ $labels.job_name }}"
+          description: A DataHub catalog sync, MLflow backup or KFP fraud-training job reported failed pods. Inspect the job logs, fix the cause and trigger a manual run. Keep failed job evidence until the cause is recorded.
+      - alert: DataPlatformCronJobStale
+        expr: (time() - kube_cronjob_status_last_successful_time{cronjob=~"velura-backup-mlflow|velura-bank-fraud-train|velura-datahub-sync|velura-backup|vault-snapshot-backup"} > 93600)
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Data platform CronJob has no successful run in 26h: {{ $labels.namespace }}/{{ $labels.cronjob }}"
+          description: Daily jobs (MLflow backup, Velura state backup, Vault snapshot, KFP fraud training, DataHub catalog sync) must complete at least once per day. Check CronJob suspend state, job history, pod events and the target storage or service.
+      - alert: DataPlatformWorkloadUnavailable
+        expr: kube_deployment_status_replicas_available{namespace=~"datahub|data-platform", deployment=~"datahub-datahub-gms|datahub-datahub-frontend|mlflow|airflow|cloudflared-dataplatform"} < 1
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Data platform workload has no available replica: {{ $labels.namespace }}/{{ $labels.deployment }}"
+          description: The catalog (DataHub), MLflow, Airflow or the Cloudflare tunnel for the data platform has been unavailable for 10 minutes. Check pod status, resource pressure, recent Helm releases and dependencies.

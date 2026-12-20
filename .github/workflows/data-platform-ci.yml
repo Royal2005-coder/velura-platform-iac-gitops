@@ -14,6 +14,9 @@ on:
       - 'contracts/**'
       - 'scripts/data-contracts/**'
       - 'dbt/**'
+      - 'airflow/**'
+      - 'observability/alert-rules/**'
+      - 'scripts/alert-rules/**'
       - 'k8s/flux-fleet/**'
       - '.github/workflows/data-platform-ci.yml'
   pull_request:
@@ -27,6 +30,9 @@ on:
       - 'contracts/**'
       - 'scripts/data-contracts/**'
       - 'dbt/**'
+      - 'airflow/**'
+      - 'observability/alert-rules/**'
+      - 'scripts/alert-rules/**'
       - 'k8s/flux-fleet/**'
 
 jobs:
@@ -55,6 +61,14 @@ jobs:
       - name: Build streaming-data overlay
         run: kustomize build k8s/clusters/velura/overlays/streaming-data > /tmp/streaming-data.yaml
 
+      - name: Build per-component overlays (data-platform + streaming split)
+        run: |
+          set -euo pipefail
+          for ov in data-platform-core data-platform-airflow data-platform-mlflow data-platform-kfp data-platform-backup data-platform-catalog data-platform-datahub-sync streaming-kafka streaming-schema-registry; do
+            kustomize build "k8s/clusters/velura/overlays/$ov" > "/tmp/ov-$ov.yaml"
+            kubeconform -strict -ignore-missing-schemas -summary "/tmp/ov-$ov.yaml"
+          done
+
       - name: Build Flux fleet manifests
         run: kustomize build k8s/flux-fleet > /tmp/flux-fleet.yaml
 
@@ -75,3 +89,6 @@ jobs:
         run: |
           python3 -m pip install --quiet pyyaml
           python3 scripts/data-contracts/contracts.py --check
+
+      - name: Validate alert rules
+        run: python3 scripts/alert-rules/check.py
