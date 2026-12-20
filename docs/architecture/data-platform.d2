@@ -1,0 +1,139 @@
+# Velura Data Platform — D2 source. Render: d2 --layout elk data-platform.d2 data-platform.svg
+direction: down
+
+edge: {
+  style.stroke: "#60a5fa"
+  style.stroke-dash: 4
+}
+gitops: {
+  style.stroke: "#a78bfa"
+}
+streaming: {
+  style.stroke: "#38bdf8"
+}
+batch: {
+  style.stroke: "#f472b6"
+}
+serving: {
+  style.stroke: "#fb923c"
+}
+obs: {
+  style.stroke: "#34d399"
+}
+found: {
+  style.stroke: "#94a3b8"
+}
+gap: {
+  style.stroke: "#f87171"
+  style.stroke-dash: 3
+  style.font-color: "#fca5a5"
+}
+
+Edge_and_Access: {
+  cf: "Cloudflare Tunnel x2\ncloudflared-dataplatform"
+  oauth: "oauth2-proxy x7\nKeycloak OIDC role developer"
+  kc: "Keycloak\nauth.royalai.dev realm velura"
+  traefik: "Traefik / HTTPRoute\nin-cluster routing"
+}
+GitOps: {
+  repo: "GitHub velura-platform-iac-gitops\nIaC source of truth"
+  fluxsys: "flux-system\nfoundation controllers"
+  fluxdp: "flux-data-platform\nown GitRepository + controllers"
+  fluxbank: "flux-banking"
+  fluxaiops: "flux-aiops"
+  vault: "Vault + ESO\nClusterSecretStores per ns"
+  kyverno: "Kyverno\nnonroot + cosign verify"
+  guard: "Admission Guard (VAP)\nhost allowlist + ClusterIP only" { class: gap }
+}
+Streaming_backbone: {
+  kafka: "Strimzi Kafka KRaft\n3 nodes RF3 minISR2 7d"
+  topics: "KafkaTopic CRs x8\ntransactions enriched fraud alerts cases feast app ato dlq"
+  sr: "Schema Registry 7.7.0\n8 JSON schemas"
+  flink: "Flink CEP phase@stream\napp_events_replay -> ato.alerts.cep"
+  contracts: "Data Contracts generator\nYAML -> topics schemas DAGs dbt --check"
+  connect: "Kafka Connect Iceberg sink" { class: gap }
+}
+Batch_ML_Catalog: {
+  airflow: "Airflow 2.10.5\nDAG velura_bankops_health"
+  mlflow: "MLflow 2.19.0\nproduction=v1 challenger=v3"
+  kfp: "Kubeflow Pipelines 2.5.0\nvelura_bank_fraud_train 15 steps"
+  minio: "MinIO S3 lakehouse\ndelta/parquet"
+  medallion: "Batch medallion phase@batch\n16 tables"
+  trino: "Trino + Hive Metastore + dbt runtime\nGATED on RAM" { class: gap }
+  datahub: "DataHub v1.10 GMS+UI\nOpenSearch MySQL KRaft Kafka"
+  dhsync: "velura-datahub-sync CronJob 02:50\n17 datasets 26 edges 8 topics 1 model"
+  backup: "Backup CronJobs -> S3\nvelura-backup 03:05 mlflow 03:20 vault 02:10 7d"
+  dbt: "dbt project scaffold\nmodels on Trino CI-checked"
+}
+Serving_hot_path: {
+  core: "banking-core\nApache Fineract"
+  risk: "risk-hotpath\nauth-gateway scoring drift feast-redis"
+  scorers: "Scorers champion/canary/shadow\nHTTPRoute traffic split"
+  predictor: "bankops-serving\ncard-fraud-predictor"
+  aiops: "aiops-agents + litellm"
+  shop: "Velura shop app\nvelura-api storefront admin-erp"
+}
+Observability: {
+  vm: "VictoriaMetrics\n14d retention"
+  vmalert: "vmalert\nvelura-production 25 + velura-data-platform 3"
+  am: "Alertmanager\nemail velura-support"
+  loki: "Loki + Alloy"
+  grafana: "Grafana + BankOps\nleads-grafana bankops.royalai.dev"
+}
+Foundation: {
+  nodes: "k3s nodes\nkubernet1 ai1 aws"
+  vault2: "Vault single replica\nsnapshot + auto-unseal cron"
+  storage: "local-path PVC + S3\ns3://bankops-delta backups"
+  certmgr: "cert-manager"
+}
+
+cf -> oauth -> traefik
+kc -> oauth
+traefik -> datahub
+traefik -> airflow
+repo -> fluxsys
+repo -> fluxdp
+repo -> fluxbank
+repo -> fluxaiops
+fluxsys -> vault
+fluxsys -> kyverno
+fluxsys -> guard
+fluxdp -> kafka
+fluxdp -> airflow
+fluxdp -> datahub
+fluxdp -> dhsync
+fluxdp -> backup
+fluxbank -> core
+fluxbank -> risk
+core -> kafka: transactions
+kafka -> flink: app_events_replay
+flink -> kafka: ato.alerts.cep
+kafka -> risk: enriched + feast push
+kafka -> medallion
+medallion -> minio: gold tables
+minio -> kfp: train data
+kfp -> mlflow: model registry
+mlflow -> scorers: aliases
+scorers -> risk
+risk -> predictor
+contracts -> topics: KafkaTopic CRs
+contracts -> sr: subjects
+contracts -> dbt: sources
+contracts -> airflow: DAG manifest
+topics -> kafka
+sr -> kafka
+dbt -> trino
+trino -> minio
+dhsync -> datahub: lineage metadata
+mlflow -> dhsync
+topics -> dhsync
+backup -> storage: S3
+mlflow -> backup
+vault2 -> backup
+minio -> backup
+nodes -> vm
+vm -> vmalert
+vmalert -> am
+loki -> grafana
+vm -> grafana
+vmalert -> datahub

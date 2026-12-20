@@ -1,0 +1,17 @@
+name: velura_banking
+version: "1.0.0"
+config-version: 2
+
+profile: velura_trino
+
+model-paths: ["models"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  velura_banking:
+    +materialized: table
+    marts:
+      banking:
+        +schema: banking_marts
+        +tags: ["banking", "data-platform"]

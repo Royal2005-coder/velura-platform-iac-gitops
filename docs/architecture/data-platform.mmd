@@ -1,0 +1,101 @@
+architecture-beta
+    group edge(cloud)[Edge & Access]
+    group gitops(server)[GitOps control plane]
+    group streaming(database)[Streaming backbone]
+    group batch(server)[Batch ML and Catalog]
+    group serving(server)[Serving and hot path]
+    group obs(server)[Observability]
+    group found(cloud)[Foundation]
+
+    service cf(cloud)[Cloudflare Tunnel] in edge
+    service oauth(server)[oauth2-proxy x7] in edge
+    service kc(server)[Keycloak] in edge
+    service traefik(server)[Traefik HTTPRoute] in edge
+
+    service repo(server)[IaC GitOps repo] in gitops
+    service fluxsys(server)[flux-system] in gitops
+    service fluxdp(server)[flux-data-platform] in gitops
+    service fluxbank(server)[flux-banking] in gitops
+    service fluxaiops(server)[flux-aiops] in gitops
+    service vault(server)[Vault + ESO] in gitops
+    service kyverno(server)[Kyverno] in gitops
+    service guard(server)[Admission Guard GAP] in gitops
+
+    service kafka(database)[Strimzi Kafka KRaft] in streaming
+    service topics(database)[KafkaTopic CRs x8] in streaming
+    service sr(server)[Schema Registry 7.7.0] in streaming
+    service flink(server)[Flink CEP] in streaming
+    service contracts(server)[Data Contracts generator] in streaming
+    service connect(server)[Kafka Connect Iceberg GAP] in streaming
+
+    service airflow(server)[Airflow 2.10.5] in batch
+    service mlflow(server)[MLflow 2.19.0] in batch
+    service kfp(server)[Kubeflow Pipelines 2.5.0] in batch
+    service minio(disk)[MinIO lakehouse] in batch
+    service medallion(server)[Batch medallion] in batch
+    service trino(server)[Trino Hive dbt GAP] in batch
+    service datahub(server)[DataHub v1.10] in batch
+    service dhsync(server)[velura-datahub-sync] in batch
+    service backup(disk)[Backup CronJobs S3] in batch
+    service dbt(server)[dbt scaffold] in batch
+
+    service core(server)[banking-core] in serving
+    service risk(server)[risk-hotpath] in serving
+    service scorers(server)[Scorers champion canary shadow] in serving
+    service predictor(server)[bankops-serving] in serving
+    service aiops(server)[aiops-agents litellm] in serving
+
+    service vm(server)[VictoriaMetrics] in obs
+    service vmalert(server)[vmalert 28 rules] in obs
+    service am(server)[Alertmanager] in obs
+    service loki(server)[Loki Alloy] in obs
+    service grafana(server)[Grafana BankOps] in obs
+
+    service nodes(cloud)[k3s nodes] in found
+    service vault2(server)[Vault replica] in found
+    service storage(disk)[local-path PVC S3] in found
+
+    cf:R --> L:oauth
+    oauth:R --> L:traefik
+    kc:R --> L:oauth
+    traefik:B --> T:datahub
+    traefik:B --> T:airflow
+
+    repo:R --> L:fluxsys
+    repo:R --> L:fluxdp
+    repo:R --> L:fluxbank
+    repo:R --> L:fluxaiops
+    fluxsys:R --> L:vault
+    fluxsys:R --> L:kyverno
+    fluxsys:R --> L:guard
+    fluxdp:B --> T:kafka
+    fluxdp:B --> T:airflow
+    fluxdp:B --> T:datahub
+    fluxdp:B --> T:backup
+    fluxbank:B --> T:core
+    fluxbank:B --> T:risk
+
+    core:R --> L:kafka
+    kafka:R --> L:flink
+    kafka:R --> L:risk
+    kafka:B --> T:medallion
+    medallion:R --> L:minio
+    minio:R --> L:kfp
+    kfp:R --> L:mlflow
+    mlflow:B --> T:scorers
+    scorers:L --> R:risk
+    contracts:R --> L:topics
+    contracts:R --> L:sr
+    contracts:R --> L:dbt
+    topics:B --> T:kafka
+    sr:B --> T:kafka
+    dbt:B --> T:trino
+    trino:B --> T:minio
+    dhsync:R --> L:datahub
+    backup:B --> T:storage
+
+    nodes:R --> L:vm
+    vm:R --> L:vmalert
+    vmalert:R --> L:am
+    loki:R --> L:grafana
+    vm:R --> L:grafana

@@ -1,0 +1,17 @@
+version: 2
+
+models:
+  - name: stg_transactions
+    description: "Staging copy of the banking silver transactions table (banking product)."
+  - name: fact_transaction_enriched
+    description: "Gold fact_transaction joined with dim_customer and dim_card for fraud analytics."
+    columns:
+      - name: customer_id
+        description: "Customer business key from dim_customer."
+  - name: card_txn_daily
+    description: "Daily card transaction aggregates from feat_card_txn_stats_daily."
+    columns:
+      - name: txn_date
+        tests: [not_null]
+      - name: txn_count
+        tests: [not_null]

@@ -1,0 +1,12 @@
+{
+  "dags": [
+    {
+      "id": "velura_bankops_health",
+      "product": "banking",
+      "schedule": "0 * * * *",
+      "owner": "data-platform",
+      "source": "k8s/data-platform/02-airflow.yaml",
+      "description": "BankOps/replay health checks (existing DAG in ConfigMap airflow-dags)."
+    }
+  ]
+}

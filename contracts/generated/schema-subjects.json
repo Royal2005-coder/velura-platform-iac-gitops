@@ -1,0 +1,68 @@
+{
+  "subjects": [
+    {
+      "product": "banking",
+      "topic": "velura.bank.transactions",
+      "subject": "velura.bank.transactions-value",
+      "schemaFile": "k8s/streaming-data/schemas/velura.bank.transactions-value.json",
+      "sha256": "064bf6d655256ce5f868282c50dc4db3398f4c843b05f202d8389069d425393b",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "topic": "velura.bank.transactions.enriched",
+      "subject": "velura.bank.transactions.enriched-value",
+      "schemaFile": "k8s/streaming-data/schemas/velura.bank.transactions.enriched-value.json",
+      "sha256": "117da310aba582210093ba3d3193efa73ab729ffd042326c2af8d03e4018aa8c",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "topic": "velura.fraud.alerts",
+      "subject": "velura.fraud.alerts-value",
+      "schemaFile": "k8s/streaming-data/schemas/velura.fraud.alerts-value.json",
+      "sha256": "f9ddd86b0fe725c3c3c8e1ee7510f4855295c3fd6282b8facfa94e16af36ab6c",
+      "owner": "risk-hotpath"
+    },
+    {
+      "product": "banking",
+      "topic": "velura.fraud.cases",
+      "subject": "velura.fraud.cases-value",
+      "schemaFile": "k8s/streaming-data/schemas/velura.fraud.cases-value.json",
+      "sha256": "398eb1603ad9963da75b211be2866b77caaca257b85ab438d2741ac7795f2fad",
+      "owner": "risk-hotpath"
+    },
+    {
+      "product": "banking",
+      "topic": "velura.feast.online-push",
+      "subject": "velura.feast.online-push-value",
+      "schemaFile": "k8s/streaming-data/schemas/velura.feast.online-push-value.json",
+      "sha256": "37c6903e5c1cacee787a426245749fbcde67ac542bf75179d47c9839a5b71e19",
+      "owner": "risk-hotpath"
+    },
+    {
+      "product": "banking",
+      "topic": "velura.app.events",
+      "subject": "velura.app.events-value",
+      "schemaFile": "k8s/streaming-data/schemas/velura.app.events-value.json",
+      "sha256": "4c7d1787d484519d0f1c1c3c78def1c3ee7627c13c3d5f78e9df5b3ee18a1d0c",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "topic": "velura.ato.alerts.cep",
+      "subject": "velura.ato.alerts.cep-value",
+      "schemaFile": "k8s/streaming-data/schemas/velura.ato.alerts.cep-value.json",
+      "sha256": "1ce3752717829c52881a86faea0a6fe8b51dfeb21f1ef057833ad7037cb0f5d7",
+      "owner": "risk-hotpath"
+    },
+    {
+      "product": "banking",
+      "topic": "velura.dlq",
+      "subject": "velura.dlq-value",
+      "schemaFile": "k8s/streaming-data/schemas/velura.dlq-value.json",
+      "sha256": "0068dfddfb4951b7adcdc6fed033145af387bdcc2285855942df3d1ad8ab3e75",
+      "owner": "platform-team"
+    }
+  ]
+}

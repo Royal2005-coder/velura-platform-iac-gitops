@@ -1,0 +1,132 @@
+{
+  "datasets": [
+    {
+      "product": "banking",
+      "name": "raw_accounts",
+      "layer": "bronze",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/bronze/raw_accounts",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "raw_cards",
+      "layer": "bronze",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/bronze/raw_cards",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "raw_customers",
+      "layer": "bronze",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/bronze/raw_customers",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "raw_disputes",
+      "layer": "bronze",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/bronze/raw_disputes",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "raw_merchants",
+      "layer": "bronze",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/bronze/raw_merchants",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "raw_ref_province_mapping",
+      "layer": "bronze",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/bronze/raw_ref_province_mapping",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "raw_transactions",
+      "layer": "bronze",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/bronze/raw_transactions",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "stg_customers",
+      "layer": "silver",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/silver/stg_customers",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "stg_transactions",
+      "layer": "silver",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/silver/stg_transactions",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "dim_card",
+      "layer": "gold",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/gold/dim_card",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "dim_customer",
+      "layer": "gold",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/gold/dim_customer",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "dim_date",
+      "layer": "gold",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/gold/dim_date",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "dim_merchant",
+      "layer": "gold",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/gold/dim_merchant",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "fact_transaction",
+      "layer": "gold",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/gold/fact_transaction",
+      "owner": "banking-core"
+    },
+    {
+      "product": "banking",
+      "name": "feat_card_txn_stats_daily",
+      "layer": "gold",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/gold/feat_card_txn_stats_daily",
+      "owner": "risk-hotpath"
+    },
+    {
+      "product": "banking",
+      "name": "label_transaction",
+      "layer": "gold",
+      "format": "delta",
+      "path": "pvc://velura-sim/batch-delta/tables/current/gold/label_transaction",
+      "owner": "risk-hotpath"
+    }
+  ]
+}

@@ -23,6 +23,7 @@ spec:
   retryInterval: 1m0s
   path: ./k8s/clusters/velura/overlays/streaming-data-operator
   prune: true
+  serviceAccountName: flux-data-platform
   wait: true
   sourceRef:
     kind: GitRepository
@@ -40,6 +41,7 @@ spec:
   retryInterval: 1m0s
   path: ./k8s/clusters/velura/overlays/streaming-data
   prune: true
+  serviceAccountName: flux-data-platform
   sourceRef:
     kind: GitRepository
     name: velura-platform
@@ -54,6 +56,7 @@ spec:
   retryInterval: 1m0s
   path: ./k8s/clusters/velura/overlays/data-platform
   prune: true
+  serviceAccountName: flux-data-platform
   sourceRef:
     kind: GitRepository
     name: velura-platform

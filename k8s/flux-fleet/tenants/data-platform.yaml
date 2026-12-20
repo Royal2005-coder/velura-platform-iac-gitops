@@ -1,0 +1,168 @@
+# Tenancy hardening for the data-platform Flux project (pattern from ba-ailab
+# tenants/<group>: a dedicated ServiceAccount with a least-privilege ClusterRole
+# bound only into the namespaces the project owns).
+#
+# The three Kustomizations in flux-data-platform (velura-streaming-operator,
+# velura-streaming-data, velura-data-platform) run with serviceAccountName
+# flux-data-platform instead of the controller's cluster-admin default.
+# Namespaces themselves stay owned by the foundation Kustomization; the tenant
+# SA may only patch/update existing namespaces (it cannot create or delete).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: flux-data-platform
+  namespace: flux-data-platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: velura-flux-data-platform
+rules:
+  - apiGroups: [""]
+    resources:
+      ["configmaps", "secrets", "services", "serviceaccounts", "persistentvolumeclaims",
+       "pods", "events", "endpoints", "resourcequotas", "limitranges"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies", "ingresses"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles", "rolebindings"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["helm.toolkit.fluxcd.io"]
+    resources: ["helmreleases"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["source.toolkit.fluxcd.io"]
+    resources: ["helmrepositories", "helmcharts", "ocirepositories", "gitrepositories"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["kafka.strimzi.io"]
+    resources:
+      ["kafkas", "kafkatopics", "kafkausers", "kafkaconnects", "kafkaconnectors",
+       "kafkaconnectbuilds", "kafkamirrormakers", "kafkarebalances", "kafkabridges",
+       "strimzipodsets", "kafkanodepools"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["external-secrets.io"]
+    resources: ["externalsecrets", "secretstores"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates", "issuers"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["httproutes", "gateways"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+# Namespaces are cluster-scoped: allow patch/update of existing namespaces only
+# (the data-platform overlay declares Namespace data-platform/datahub).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: velura-flux-data-platform-namespaces
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+---
+# The Flux kustomize-controller in flux-data-platform must be allowed to
+# impersonate the tenant ServiceAccount.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: velura-flux-data-platform-impersonate
+rules:
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    verbs: ["impersonate"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: velura-flux-data-platform-impersonate
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velura-flux-data-platform-impersonate
+subjects:
+  - kind: ServiceAccount
+    name: kustomize-controller
+    namespace: flux-data-platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: velura-flux-data-platform-namespaces
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velura-flux-data-platform-namespaces
+subjects:
+  - kind: ServiceAccount
+    name: flux-data-platform
+    namespace: flux-data-platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velura-flux-data-platform
+  namespace: data-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velura-flux-data-platform
+subjects:
+  - kind: ServiceAccount
+    name: flux-data-platform
+    namespace: flux-data-platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velura-flux-data-platform
+  namespace: datahub
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velura-flux-data-platform
+subjects:
+  - kind: ServiceAccount
+    name: flux-data-platform
+    namespace: flux-data-platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velura-flux-data-platform
+  namespace: streaming-data
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velura-flux-data-platform
+subjects:
+  - kind: ServiceAccount
+    name: flux-data-platform
+    namespace: flux-data-platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velura-flux-data-platform
+  namespace: flux-data-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velura-flux-data-platform
+subjects:
+  - kind: ServiceAccount
+    name: flux-data-platform
+    namespace: flux-data-platform

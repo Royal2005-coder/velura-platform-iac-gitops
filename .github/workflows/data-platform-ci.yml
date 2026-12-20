@@ -8,8 +8,12 @@ on:
       - 'k8s/streaming-data/**'
       - 'k8s/clusters/velura/overlays/streaming-data/**'
       - 'k8s/network-policies/streaming-data-netpol.yaml'
+      - 'k8s/network-policies/datahub-netpol.yaml'
       - 'helm-values/datahub/**'
       - 'terraform/kafka/**'
+      - 'contracts/**'
+      - 'scripts/data-contracts/**'
+      - 'dbt/**'
       - 'k8s/flux-fleet/**'
       - '.github/workflows/data-platform-ci.yml'
   pull_request:
@@ -20,6 +24,9 @@ on:
       - 'k8s/clusters/velura/overlays/streaming-data/**'
       - 'helm-values/datahub/**'
       - 'terraform/kafka/**'
+      - 'contracts/**'
+      - 'scripts/data-contracts/**'
+      - 'dbt/**'
       - 'k8s/flux-fleet/**'
 
 jobs:
@@ -63,3 +70,8 @@ jobs:
           cd terraform/kafka
           terraform init -input=false -backend=false
           terraform validate
+
+      - name: Validate data contracts (--check)
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 scripts/data-contracts/contracts.py --check

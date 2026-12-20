@@ -4,3 +4,6 @@ metadata:
   name: datahub
   labels:
     app.kubernetes.io/part-of: velura-data-platform
+    velura.io/guard: enforced
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

@@ -16,7 +16,7 @@ spec:
       sourceRef:
         kind: HelmRepository
         name: datahub
-        namespace: flux-system
+        namespace: flux-data-platform
   install:
     remediation:
       retries: 3

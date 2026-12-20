@@ -7,3 +7,4 @@ resources:
   - syncs/data-platform.yaml
   - syncs/banking.yaml
   - syncs/aiops.yaml
+  - tenants/data-platform.yaml

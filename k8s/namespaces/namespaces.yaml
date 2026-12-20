@@ -6,6 +6,7 @@ metadata:
   labels:
     velura.io/plane: banking-core
     pod-security.kubernetes.io/enforce: restricted
+    velura.io/guard: enforced
 ---
 apiVersion: v1
 kind: Namespace
@@ -14,6 +15,7 @@ metadata:
   labels:
     velura.io/plane: risk-hotpath
     pod-security.kubernetes.io/enforce: restricted
+    velura.io/guard: enforced
 ---
 apiVersion: v1
 kind: Namespace
@@ -22,6 +24,7 @@ metadata:
   labels:
     velura.io/plane: streaming-data
     pod-security.kubernetes.io/enforce: restricted
+    velura.io/guard: enforced
 ---
 apiVersion: v1
 kind: Namespace
@@ -30,6 +33,7 @@ metadata:
   labels:
     velura.io/plane: aiops-agents
     pod-security.kubernetes.io/enforce: restricted
+    velura.io/guard: enforced
 ---
 apiVersion: v1
 kind: Namespace

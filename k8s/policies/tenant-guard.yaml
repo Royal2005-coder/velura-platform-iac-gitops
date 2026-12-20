@@ -1,0 +1,119 @@
+# Tenant admission guard (learned from ba-ailab tenants/<group>/guard.yaml):
+#   - Ingress / HTTPRoute / Certificate hostnames must be under royalai.dev
+#   - Services in guarded namespaces must be ClusterIP (no NodePort/LoadBalancer)
+# Applied only to namespaces labelled `velura.io/guard: enforced`, so platform
+# namespaces (kube-system, flux-*, observability) are out of scope.
+# API: admissionregistration.k8s.io/v1 (Kubernetes v1.30+).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: velura-guard-ingress-hosts
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["ingresses"]
+  validations:
+    - expression: '!has(object.spec.rules) || object.spec.rules.all(r, !has(r.host) || r.host == "" || r.host.matches("^([a-z0-9-]+\\.)*royalai\\.dev$"))'
+      message: "Ingress host must be under royalai.dev (Velura tenant guard)"
+    - expression: '!has(object.spec.tls) || object.spec.tls.all(t, !has(t.hosts) || t.hosts.all(h, h.matches("^([a-z0-9-]+\\.)*royalai\\.dev$")))'
+      message: "Ingress TLS host must be under royalai.dev (Velura tenant guard)"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: velura-guard-httproutes-hosts
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["gateway.networking.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["httproutes"]
+  validations:
+    - expression: '!has(object.spec.hostnames) || object.spec.hostnames.all(h, h.matches("^([a-z0-9-]+\\.)*royalai\\.dev$"))'
+      message: "HTTPRoute hostnames must be under royalai.dev (Velura tenant guard)"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: velura-guard-certificates-hosts
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["certificates"]
+  validations:
+    - expression: '!has(object.spec.dnsNames) || object.spec.dnsNames.all(h, h.matches("^([a-z0-9-]+\\.)*royalai\\.dev$"))'
+      message: "Certificate DNS names must be under royalai.dev (Velura tenant guard)"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: velura-guard-services-clusterip
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["services"]
+  validations:
+    - expression: 'object.spec.type == "ClusterIP"'
+      message: "Services in guarded namespaces must be type ClusterIP (use the Cloudflare tunnel + oauth2-proxy for external access)"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: velura-guard-ingress-hosts
+spec:
+  policyName: velura-guard-ingress-hosts
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        velura.io/guard: enforced
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: velura-guard-httproutes-hosts
+spec:
+  policyName: velura-guard-httproutes-hosts
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        velura.io/guard: enforced
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: velura-guard-certificates-hosts
+spec:
+  policyName: velura-guard-certificates-hosts
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        velura.io/guard: enforced
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: velura-guard-services-clusterip
+spec:
+  policyName: velura-guard-services-clusterip
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        velura.io/guard: enforced

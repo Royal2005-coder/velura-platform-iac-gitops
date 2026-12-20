@@ -5,3 +5,4 @@ resources:
   - kyverno-helmrelease.yaml
   - cosign-verify-images.yaml
   - pod-security-baseline.yaml
+  - tenant-guard.yaml

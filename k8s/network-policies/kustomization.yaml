@@ -7,3 +7,4 @@ resources:
   - streaming-data-netpol.yaml
   - aiops-agents-netpol.yaml
   - observability-sec-netpol.yaml
+  - datahub-netpol.yaml
