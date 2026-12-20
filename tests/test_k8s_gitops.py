@@ -32,6 +32,8 @@ FLUX_FLEET_NAMESPACES = {"flux-data-platform", "flux-banking", "flux-aiops"}
 # Data platform workloads (MLflow, Airflow, tunnels) live outside the core zero-trust set.
 PLATFORM_NAMESPACES = {"data-platform"}
 EXPECTED_NAMESPACES = {"flux-system"} | NON_FLUX_NAMESPACES | FLUX_FLEET_NAMESPACES | PLATFORM_NAMESPACES
+# Pre-existing cluster namespaces that this repo may add additive policies to (never declares them).
+PREEXISTING_NAMESPACES = {"flux-system", "networking", "kube-system"}
 FORBIDDEN_HEAVY_BATCH = ("spark", "airflow", "kubeflow", "hive-metastore", "hivemetastore", "datahub")
 
 
@@ -89,7 +91,7 @@ def test_canonical_namespaces_and_no_heavy_batch_in_core() -> None:
     for path, doc in docs:
         ns = doc.get("metadata", {}).get("namespace")
         if ns is not None:
-            assert ns in EXPECTED_NAMESPACES, f"Unexpected namespace {ns!r} in {path}"
+            assert ns in EXPECTED_NAMESPACES | PREEXISTING_NAMESPACES, f"Unexpected namespace {ns!r} in {path}"
 
         # The core zero-trust workload namespaces stay lean: no Spark, Airflow, Kubeflow,
         # Hive Metastore or DataHub engines there (those belong to the data-platform project).
