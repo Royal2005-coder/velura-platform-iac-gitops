@@ -2,7 +2,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
 metadata:
   name: strimzi
-  namespace: flux-data-platform
+  namespace: flux-system
 spec:
   interval: 1h0m0s
   url: https://strimzi.io/charts/
@@ -21,7 +21,7 @@ spec:
       sourceRef:
         kind: HelmRepository
         name: strimzi
-        namespace: flux-data-platform
+        namespace: flux-system
   install:
     remediation:
       retries: 3

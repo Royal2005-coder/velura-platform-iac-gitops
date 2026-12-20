@@ -2,7 +2,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
 metadata:
   name: datahub
-  namespace: flux-data-platform
+  namespace: flux-system
 spec:
   interval: 1h0m0s
   url: https://helm.datahubproject.io/
