@@ -412,3 +412,60 @@ simulation phase, serving path or data-platform service.
   `clay`, `career`, `leads-grafana` -> 302 to `auth.royalai.dev`; `bankops` 200;
   `auth` -> 302 `iam-admin`.
 - GitOps commit `d84ae1d` — CI `validate` and `validate-iac-gitops` both success.
+
+## DataHub catalog sync (2026-12-20)
+
+DataHub UI was live but had 0 datasets: nothing was feeding the catalog. The
+catalog is now populated from the lakehouse lineage snapshot, the Strimzi
+topics and the MLflow registry.
+
+### Wiring
+
+- **DataHub token auth disabled** (`global.datahub.metadata_service_authentication.enabled: false`).
+  SSO is enforced at the edge (Cloudflare tunnel -> `oauth2-proxy-datahub` ->
+  Keycloak role `developer`), so the UI needs no second DataHub login for API
+  calls and in-cluster jobs can emit metadata over the REST API without minting
+  tokens. GMS stays ClusterIP-only (no `datahub-gms.royalai.dev` route).
+  DataHub's own UI login (`datahub`/`datahub`) still works behind SSO.
+- **Chart bug workaround**: with auth disabled the chart only emits
+  `METADATA_SERVICE_AUTH_ENABLED=false` for the `datahub-system-update` CLI and
+  the CLI crashes on startup (first `Could not resolve placeholder
+  'DATAHUB_SYSTEM_CLIENT_SECRET'`, then Spring circular bean `entityRegistry`).
+  `datahubSystemUpdate.extraEnvs` keeps the CLI auth-enabled using the existing
+  `datahub-auth-secrets` secret; GMS ignores the system token because its own
+  auth is off. HelmRelease `datahub` reached v9 True.
+- **Sync image**: `scripts/datahub-sync/{sync.py,Dockerfile}` — pure stdlib,
+  non-root uid 10001, signed `ghcr.io/royal2005-coder/velura-datahub-sync:1.0.1`.
+- **CronJob** `datahub/velura-datahub-sync` (`k8s/data-platform/09-datahub-sync.yaml`):
+  daily 02:50 Asia/Ho_Chi_Minh, Forbid, TTL 1h, `imagePullSecrets: ghcr-pull`
+  (copied from `data-platform`; GHCR packages are private). Reads the snapshot
+  from ConfigMap `datahub/velura-catalog-lineage` (optional).
+- **Snapshot publisher**: `simulation/catalog/run.sh` (after `ingest.py` writes
+  `$HOME/.local/state/velura-catalog/lineage.mcps.jsonl`) updates ConfigMap
+  `velura-catalog-lineage` and triggers a Job from the CronJob
+  (`datahub-sync-<ts>`). Best effort: the catalog phase does not fail if the
+  cluster is unreachable.
+
+### What is emitted
+
+| Entity | Count | Source |
+| --- | --- | --- |
+| Data platforms (`velura`, `kafka`, `mlflow`, type `OTHERS`) | 3 | `PLATFORMS` in `sync.py` |
+| Lakehouse datasets + `upstreamLineage` edges + `datasetProperties` | 17 datasets / 26 edges | lineage snapshot (`simulation/catalog/ingest.py`) |
+| Strimzi Kafka topics (`velura.bank.transactions`, `.enriched`, `fraud.alerts`, `fraud.cases`, `feast.online-push`, `app.events`, `ato.alerts.cep`, `dlq`) | 8 | `TOPICS` in `sync.py` (matches `terraform/kafka/main.tf`) |
+| MLflow model `velura_bank_fraud_model` | 1 | `MODEL_URN` in `sync.py` |
+
+### Verification
+
+- Catalog phase `f3a64f27-...` triggered `datahub/datahub-sync-1797773939`
+  Complete 1/1; log `{"ok": true, "datasets": 17, "lineage_edges": 26,
+  "kafka_topics": 8, "ml_models": 1, "failures": [], "failure_count": 0}`.
+- OpenSearch: `datasetindex_v2/_count` = 25 (17 lakehouse + 8 topics),
+  `mlmodelindex_v2/_count` = 1, `dataplatformindex_v2/_count` = 140 (incl.
+  built-in platforms).
+- `https://datahub.royalai.dev/` -> 302 to `auth.royalai.dev` (SSO);
+  `datahub-gms` is not reachable from the edge.
+- Notes / follow-ups: default DataHub local admin is still `datahub`/`datahub`
+  (only reachable after SSO); rotate it before exposing the UI to more users.
+  DataHub has no NetworkPolicy in its namespace yet (see architecture gap
+  register, ba-ailab comparison).

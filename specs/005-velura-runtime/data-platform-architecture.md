@@ -121,7 +121,11 @@ by the `velura-fleet` Kustomization (`k8s/flux-fleet`).
 - **DataHub v1.10.0** (namespace `datahub`): GMS + frontend only (actions/AI/cron
   disabled for RAM), single-node OpenSearch 2.19.5, internal KRaft Kafka 3.6.1,
   MySQL 8.0.40; HelmReleases `prerequisites` (0.3.1) and `datahub` (1.1.16)
-  managed by Flux from `helm-values/datahub`.
+  managed by Flux from `helm-values/datahub`. Token auth disabled (SSO at the
+  oauth2-proxy edge); catalog populated by CronJob `datahub/velura-datahub-sync`
+  from the lineage snapshot (17 lakehouse datasets + 26 lineage edges), 8 Strimzi
+  topics and the MLflow model `velura_bank_fraud_model` (see `data-platform.md`
+  §"DataHub catalog sync").
 
 ### L5 Serving & hot path (banking project)
 - `banking` namespace: core banking APIs (`auth-gateway`, ...).
@@ -311,6 +315,8 @@ project instance likewise (all stored in the generated instance manifests).
 | ~~KFP pipeline not on a schedule~~ **closed 2026-12-20** | — | CronJob `kubeflow/velura-bank-fraud-train` weekly Mon 03:30 Asia/Ho_Chi_Minh (after batch 02:22 + bankops mirror 02:55), `concurrencyPolicy: Forbid`, deadline 900s; script from ConfigMap `kfp-pipeline-script` generated from `k8s/data-platform/kfp/pipeline_bank_fraud.py` (byte-identical to `simulation/kfp/`); submit container signed `velura-kfp-submit:1.0.1` (kfp 2.14.6 + kfp-kubernetes), ML steps `banking-ml-train:1.0.0`. Test job Succeeded, KFP run `070fb26d-…` 15/15 steps Succeeded, MLflow `velura_bank_fraud_model` v3 -> alias `challenger` (production stays v1) |
 | ~~Thin memory headroom~~ **mitigated 2026-12-20** | — | JVM heap caps + idle-pod cleanup: DataHub GMS `-Xms192m -Xmx384m` (320Mi/896Mi), frontend `-Xms128m -Xmx256m` (192Mi/512Mi), OpenSearch `-Xms384m -Xmx512m` (512Mi/1Gi), DataHub Kafka `-Xms192m -Xmx256m` (192Mi/512Mi); Strimzi Kafka 384Mi/768Mi `-Xms256m/-Xmx384m`; Schema Registry `-Xmx256m` 320Mi/512Mi. `velura-sim/batch-medallion` scaled to 0 when idle (only up during `phase@batch`/KFP export). Removed: unused `velura-sim/stream-kafka` PVC (768Mi), 5 old KFP workflows + 62 completed KFP pods, 23 completed Jobs, CronJob history limits on unmanaged CronJobs. Nodes: AI1 ~87-88% (was 88-91%), kubernet1 ~81-82% (was 87-91%). Still thin: add a node before new heavy workloads. See `data-platform.md` §"Duplicate/redundant pod audit (2026-12-20)" |
 | Legacy `velura-infra` flaps `velura-production` every 2m | transient `False dependency` display only | PR #1403 (Velura-Angular `develop` -> `main`): `interval: 2m -> 10m` with `wait: true` kept (contract test); `velura-root` is suspended so the interval was patched on the live `velura-infra` too. Flap frequency cut 5x; root cause is the ~2-minute health-check pass over 124 legacy resources |
+| ~~DataHub catalog empty (0 datasets)~~ **closed 2026-12-20** | — | Token auth off at GMS (SSO stays at oauth2-proxy edge; chart upgrade CLI kept auth-enabled via `datahubSystemUpdate.extraEnvs` workaround, HelmRelease v9 True). Signed `velura-datahub-sync:1.0.1` + CronJob `datahub/velura-datahub-sync` (02:50 daily) + catalog phase publishes ConfigMap `velura-catalog-lineage` and triggers a Job. Result: `datasetindex_v2` 25 (17 lakehouse + 8 Kafka topics), `mlmodelindex_v2` 1, lineage 26 edges, sync log `ok: true`, 0 failures. Runbook `data-platform.md` §"DataHub catalog sync" |
+| Data platform alerting gaps | failed sync/backup/training jobs and a stale daily job were only visible by checking pods | PR #1405 (Velura-Angular `feature/KAN-1405-data-platform-alerts` -> `develop` -> `main`): new vmalert group `velura-data-platform` with `DataPlatformJobFailed`, `DataPlatformCronJobStale` (26h, covers `velura-backup-mlflow`, `velura-bank-fraud-train`, `velura-datahub-sync`, `velura-backup`, `vault-snapshot-backup`) and `DataPlatformWorkloadUnavailable` (DataHub GMS/frontend, MLflow, Airflow, cloudflared). Kustomize render validated; alertmanager config still imperative |
 
 ## 9. Related runbooks
 
@@ -321,5 +327,42 @@ project instance likewise (all stored in the generated instance manifests).
 - `specs/005-velura-runtime/tasks.md` / `checklist.md` — delivery status.
 - `simulation/kfp/README.md` — banking KFP pipeline (`velura_bank_fraud_train`),
   ML image build/sign, gold upload, run and verification.
+
+## 10. Reference comparison — ba-ailab platform (read-only review, 2026-12-20)
+
+Reviewed (read-only, no writes to ba-ailab GitLab or its cluster) the
+`ba-ailab/infra` (`fleet`, `iac`) and `ba-ailab/data-platform` (`dp-fleet`,
+`data-contracts`, `data-dags`, `data-dbt`, `kafka-connect`, `product-analytics`,
+`superset`) projects plus the `ailab` cluster state. Summary of what the
+reference does well and where Velura stands.
+
+| Dimension | ba-ailab reference pattern | Velura today | Verdict |
+| --- | --- | --- | --- |
+| Flux tenancy | One Flux tenant per GitLab group: home ns `tenant-<group>` with SA `<group>-flux`, GitRepository and SOPS age key; workload ns labelled `tenants.ba-ailab.com/tenant=<group>`; Kustomization runs with `serviceAccountName`, `targetNamespace`, `decryption`, `prune`, timeout 5m, retry 2m; tenant ClusterRole limited kinds (no RBAC/Flux/CRDs/NodePort/IngressRoute) | Per-project Flux instances (`flux-data-platform`, `flux-banking`, `flux-aiops`, `flux-system`) with own GitRepository + controllers watching their own ns — comparable controller isolation; but Kustomizations run as cluster-admin (no `serviceAccountName` except `ytu-ops-reconciler`), no tenant RBAC, no per-tenant admission guard | Partial — adopt SA + least-privilege ClusterRole per project and a host/ClusterIP admission guard next |
+| Admission & namespace guardrails | ValidatingAdmissionPolicy `guard.yaml` (allowed Ingress/Certificate hostnames, ClusterIP-only Services); namespaces `prune: disabled`, Pod Security `restricted` enforced, default-deny + DNS NetworkPolicy, ResourceQuota + LimitRange; placement via taint toleration + affinity off control plane (ADR 0002) | Kyverno Enforce policies (`velura-pod-security-nonroot`, `velura-verify-cosign-images`); ResourceQuota/LimitRange per ns; NetworkPolicy per ns (datahub ns has none yet); Pod Security labels missing on some namespaces (`velura-sim`, `velura-staging`, `kubeflow`, `kserve`) | Partial — add netpol for `datahub`, PSP labels on compliant namespaces, admission guard |
+| Secrets | SOPS + age per tenant; Vault snapshots + Keycloak backup via CronJob with rclone verify + KEEP 14 and staleness alerts | Vault + ESO for apps; several secrets still imperative (`alertmanager-config`, `airflow-secrets`, `ghcr-pull`) | Partial — move imperative secrets into ESO/GitOps |
+| Observability & alerts | kube-prometheus-stack + Loki/Promtail + Falco + blackbox; PrometheusRule per component **with alert tests**; `VaultSnapshotTooOld`, `KeycloakBackupTooOld` via kube-state-metrics | VictoriaMetrics + vmalert + Alertmanager + Loki + Alloy + litellm; rules live in Velura-Angular (`velura-alert-rules` ConfigMap), no rule tests; new `velura-data-platform` group (PR #1405) adds job-failed, 26h CronJob staleness and workload-unavailable alerts | Improved — next: rule unit tests, alertmanager config in GitOps |
+| Data platform layout | `dp-fleet`: one folder per component with a README contract; `airflow` (Airflow 3.1.8 + git-sync DAG repo via deploy key, logs to S3 15d, CNPG, Keycloak OIDC, crawl tasks as Jobs TTL 2h), `catalog` (Hive Metastore seeded), `kafka` (Strimzi 0.51 Kafka 4.1 KRaft, 3 nodes, RF3/minISR2, 7d retention, 20Gi local-path, `auto.create.topics=false`, `KafkaTopic` CRs, client opt-in label), `kafka-connect` (Strimzi + Iceberg sink, autoRestart), `schema-registry`, `streams` (generated from data-contracts: topics.yaml + iceberg-sinks.yaml, "do not edit"), `trino` (OIDC `groups.db`, svc accounts `svc-platform`, read-only `svc-mip-reader`, `svc-superset`), `products/<name>/` ("add folder + one kustomization line, ask root for nothing") | Flat `k8s/data-platform/` manifests under one Kustomization `velura-data-platform`; Airflow 2.10.5 with DAG in ConfigMap; Strimzi Kafka KRaft RF3/minISR2, topics via Terraform (`terraform/kafka`); Schema Registry 7.7.0 with 8 JSON schemas; DataHub + OpenSearch catalog (synced); MLflow + KFP; no Trino/Superset (dashboards in Grafana) | Partial — split into per-component Kustomizations, DAGs in a git-sync repo, KafkaTopic CRs generated from a declarative contract, Iceberg sink if streaming lakehouse lands |
+| DataOps / contracts | `data-contracts` YAML → generated Kafka topics, Iceberg sinks, Airflow DAGs, migrations, schema registrations, `--check` in CI; `data-dags` operators (`CrawlerJobOperator`, `DbtJobOperator`, `AiJobOperator`), ruff, new DAGs paused; `data-dbt` on Trino; `product-analytics` event receiver → Kafka → Iceberg → dbt → Superset with per-tenant schemas and Keycloak group role sync; shared GitLab CI components (`tlc/platform/ci`) incl. secret detection, BuildKit image build, Flux Receiver apply | Simulation phases + `verify.py` (22 checks) + KFP pipeline + 8 JSON schemas + Terraform topics + gitops CI (`validate`, `validate-iac-gitops`); no contract generator, no dbt/Trino | Gap — introduce contract-driven topic/schema/DAG generation; add dbt/Trino if an analytics warehouse is needed |
+| Backup / DR | Vault raft snapshot CronJob (k8s-auth role, rclone upload with verify, KEEP 14) + identity backup + staleness alerts | Daily backups to S3 7d (`velura-sim/velura-backup`, `data-platform/velura-backup-mlflow`, `velura-vault/vault-snapshot-backup`), test jobs Complete, `backup-restore.md`; staleness/failure alerts in PR #1405 | Good — next: scheduled independent restore drill and 14d retention parity |
+| Project onboarding | New product = folder under `products/<name>` in dp-fleet + contract in data-contracts; guests in separate GitLab group + runner (ADR 0003) | New project steps in §7.2 (namespace guardrails, `k8s/<project>/`, Flux instance, syncs, topics, Keycloak/oauth2-proxy/Cloudflare, DataHub, alerts, capacity) | Partial — codify as a data-product contract checklist (dataset/topic/model/alert/runbook) |
+
+### Prioritized follow-ups (Velura)
+
+1. **Tenancy hardening**: dedicated ServiceAccount + least-privilege ClusterRole
+   per project Kustomization (`flux-data-platform`, `flux-banking`, `flux-aiops`),
+   ValidatingAdmissionPolicy for allowed hostnames and ClusterIP-only Services.
+2. **Namespace guardrails**: NetworkPolicy for `datahub` (allow intra-ns,
+   `oauth2-proxy-datahub` -> frontend, velura-datahub-sync -> GMS, DNS egress);
+   Pod Security `restricted` labels on namespaces that comply.
+3. **Secrets in GitOps**: move `alertmanager-config`, `airflow-secrets` and
+   `ghcr-pull` to ESO/ExternalSecret; rotate the DataHub local admin password.
+4. **Data platform modularity**: per-component Kustomizations (airflow, catalog,
+   kafka, schema-registry, mlflow, kfp, datahub-sync) and DAGs from a git-sync
+   repo instead of a ConfigMap.
+5. **Data contracts**: declarative topic/schema/DAG generator with `--check`
+   CI; consider `KafkaTopic` CRs + Strimzi Kafka Connect Iceberg sink.
+6. **Alert quality**: unit tests for vmalert rules; keep alertmanager config in
+   GitOps; add restore-drill evidence to the backup runbook.
 - `scripts/kubeflow_ml_bootstrap.sh` — KFP secrets, `ghcr-pull` on
   `pipeline-runner`, `velura-sim/kubeflow-ml-ingress` NetworkPolicy.
