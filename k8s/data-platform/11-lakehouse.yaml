@@ -75,55 +75,6 @@ spec:
   selector: {app: hive-metastore-postgres}
   ports: [{name: pg, port: 5432, targetPort: 5432}]
 ---
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: hive-metastore-site
-  namespace: data-platform
-  labels: {app.kubernetes.io/part-of: velura-data-platform}
-data:
-  hive-site.xml: |
-    <?xml version="1.0" encoding="UTF-8"?>
-    <configuration>
-      <property>
-        <name>hive.metastore.warehouse.dir</name>
-        <value>s3a://lakehouse/warehouse</value>
-      </property>
-      <property>
-        <name>metastore.warehouse.dir</name>
-        <value>s3a://lakehouse/warehouse</value>
-      </property>
-      <!-- Hadoop S3A (hadoop-aws 3.1.0 ships in $HADOOP_HOME/share/hadoop/tools/lib) -->
-      <property>
-        <name>fs.s3a.impl</name>
-        <value>org.apache.hadoop.fs.s3a.S3AFileSystem</value>
-      </property>
-      <property>
-        <name>fs.s3a.endpoint</name>
-        <value>http://s3-service.storage.svc.cluster.local:9000</value>
-      </property>
-      <property>
-        <name>fs.s3a.path.style.access</name>
-        <value>true</value>
-      </property>
-      <property>
-        <name>fs.s3a.connection.ssl.enabled</name>
-        <value>false</value>
-      </property>
-      <property>
-        <name>fs.s3a.aws.credentials.provider</name>
-        <value>org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider</value>
-      </property>
-      <property>
-        <name>fs.s3a.access.key</name>
-        <value>${env:AWS_ACCESS_KEY_ID}</value>
-      </property>
-      <property>
-        <name>fs.s3a.secret.key</name>
-        <value>${env:AWS_SECRET_ACCESS_KEY}</value>
-      </property>
-    </configuration>
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -159,10 +110,6 @@ spec:
             - {name: IS_RESUME, value: "true"}
             - {name: HADOOP_HEAPSIZE, value: "512"}
             - {name: HADOOP_CLASSPATH, value: "/opt/hadoop/share/hadoop/tools/lib/*"}
-            - name: AWS_ACCESS_KEY_ID
-              valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: s3-access-key}}
-            - name: AWS_SECRET_ACCESS_KEY
-              valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: s3-secret-key}}
             - name: POSTGRES_PASSWORD
               valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: postgres-password}}
             - name: SERVICE_OPTS
@@ -192,7 +139,7 @@ spec:
         - name: logs
           emptyDir: {}
         - name: site
-          configMap: {name: hive-metastore-site}
+          secret: {secretName: hive-metastore-site, defaultMode: 0444}
 ---
 apiVersion: v1
 kind: Service
