@@ -1,0 +1,128 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vmalert-data-platform
+  namespace: observability
+  labels:
+    app: vmalert-data-platform
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: vmalert-data-platform
+  template:
+    metadata:
+      labels:
+        app: vmalert-data-platform
+        app.kubernetes.io/part-of: velura-data-platform
+    spec:
+      automountServiceAccountToken: false
+      priorityClassName: velura-platform
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: vmalert
+          image: victoriametrics/vmalert:v1.104.0@sha256:a21e26fc334a4ba10bc69810c3b85000d852db5cd5e73269947c2732c272db36
+          imagePullPolicy: IfNotPresent
+          args:
+            - -rule=/etc/vmalert/rules.yaml
+            - -datasource.url=http://victoriametrics:8428
+            - -remoteWrite.url=http://victoriametrics:8428
+            - -remoteRead.url=http://victoriametrics:8428
+            - -notifier.url=http://alertmanager:9093
+          ports:
+            - name: http
+              containerPort: 8880
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: 8880
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 1
+          livenessProbe:
+            tcpSocket:
+              port: 8880
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 3
+            timeoutSeconds: 1
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 150m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: rules
+              mountPath: /etc/vmalert
+              readOnly: true
+      volumes:
+        - name: rules
+          configMap:
+            name: velura-data-platform-alert-rules
+            defaultMode: 420
+---
+# The data-platform vmalert instance is a separate Deployment from the
+# foundation vmalert (owned by velura-infra) so this repository owns its rule
+# file end to end. It needs the same egress as vmalert-dependencies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vmalert-data-platform-dependencies
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels:
+      app: vmalert-data-platform
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: victoriametrics
+      ports:
+        - port: 8428
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app: alertmanager
+      ports:
+        - port: 9093
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vmalert-data-platform-internal
+  namespace: observability
+spec:
+  podSelector:
+    matchLabels:
+      app: vmalert-data-platform
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - port: 8880
+          protocol: TCP

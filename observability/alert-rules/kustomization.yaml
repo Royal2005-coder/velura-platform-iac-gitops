@@ -14,5 +14,7 @@ configMapGenerator:
         velura.io/managed-by: data-platform
         velura.io/alert-rules: data-platform
         app.kubernetes.io/part-of: velura-data-platform
+resources:
+  - vmalert-data-platform.yaml
 generatorOptions:
   disableNameSuffixHash: true

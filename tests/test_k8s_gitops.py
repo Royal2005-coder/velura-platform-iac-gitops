@@ -517,6 +517,11 @@ def test_observability_alert_rules_kustomization() -> None:
     assert "name: velura-data-platform-alert-rules" in gen
     assert "namespace: observability" in gen
     assert "rules.yaml=velura-data-platform.yaml" in gen
+    assert "vmalert-data-platform.yaml" in gen
+    vm = (REPO_ROOT / "observability/alert-rules/vmalert-data-platform.yaml").read_text(encoding="utf-8")
+    assert "name: vmalert-data-platform" in vm
+    assert "configMap:" in vm and "name: velura-data-platform-alert-rules" in vm
+    assert "- -rule=/etc/vmalert/rules.yaml" in vm
 
     syncs = (REPO_ROOT / "k8s/flux-fleet/syncs/data-platform.yaml").read_text(encoding="utf-8")
     assert "name: velura-observability-alert-rules" in syncs
