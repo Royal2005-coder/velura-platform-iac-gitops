@@ -27,3 +27,28 @@ spec:
     - kind: ConfigMap
       name: datahub-values
       valuesKey: datahub-values.yaml
+  # The upgrade CLI (pre-upgrade hook Jobs) must run with metadata-service auth
+  # enabled so its Spring context boots (with auth off it fails with a circular
+  # bean error on entityRegistry). The chart only emits the auth env block when
+  # global.datahub.metadata_service_authentication.enabled=true, which would
+  # also turn auth on for GMS, so we keep GMS auth disabled and flip the single
+  # METADATA_SERVICE_AUTH_ENABLED env entry (env[0] in both Jobs) in the
+  # rendered output instead of appending a duplicate key via extraEnvs (which
+  # server-side apply rejects).
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Job
+              name: datahub-system-update
+            patch: |-
+              - op: replace
+                path: /spec/template/spec/containers/0/env/0/value
+                value: "true"
+          - target:
+              kind: Job
+              name: datahub-system-update-nonblk
+            patch: |-
+              - op: replace
+                path: /spec/template/spec/containers/0/env/0/value
+                value: "true"

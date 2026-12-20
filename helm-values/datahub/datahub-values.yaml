@@ -81,13 +81,12 @@ datahubSystemUpdate:
   # With metadata_service_authentication.enabled=false the chart only emits
   # METADATA_SERVICE_AUTH_ENABLED=false for the upgrade CLI, and the CLI then
   # crashes on startup with a Spring circular-bean error ('entityRegistry').
-  # The CLI is therefore kept auth-enabled using the chart-generated secret;
-  # this is harmless because GMS runs with auth disabled and simply ignores the
-  # system token. extraEnvs are appended after the chart env list, so the
-  # duplicate METADATA_SERVICE_AUTH_ENABLED entry overrides the template one.
+  # The CLI must run auth-enabled with the chart-generated secret. The chart
+  # template hard-codes the METADATA_SERVICE_AUTH_ENABLED env entry, so it is
+  # NOT duplicated here: the HelmRelease postRenderer flips that single entry
+  # to "true" on the rendered system-update Jobs. This is harmless because GMS
+  # runs with auth disabled and simply ignores the system token.
   extraEnvs:
-    - name: METADATA_SERVICE_AUTH_ENABLED
-      value: "true"
     - name: DATAHUB_SYSTEM_CLIENT_ID
       value: "__datahub_system"
     - name: DATAHUB_SYSTEM_CLIENT_SECRET
