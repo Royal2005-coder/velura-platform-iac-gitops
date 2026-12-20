@@ -1,5 +1,6 @@
 # helm upgrade --install kyverno kyverno/kyverno -n observability-sec --version 3.3.4 -f helm-values/kyverno-values.yaml
-# Resource webhooks are scoped to the 4 VELURA workload namespaces only, so no pre-existing tenant is affected.
+# Resource webhooks are scoped to the VELURA workload namespaces plus kubeflow
+# (the KFP workflow PSA mutation policy only matches Argo workflow pods there).
 config:
   excludeKyvernoNamespace: true
   webhooks:
@@ -7,7 +8,7 @@ config:
       matchExpressions:
         - key: velura.io/plane
           operator: In
-          values: [banking-core, risk-hotpath, streaming-data, aiops-agents]
+          values: [banking-core, risk-hotpath, streaming-data, aiops-agents, kubeflow]
 admissionController:
   replicas: 1
   container:

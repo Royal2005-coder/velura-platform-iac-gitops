@@ -20,6 +20,9 @@ kind: Namespace
 metadata:
   name: kubeflow
   labels:
+    # Required for the Kyverno webhook namespaceSelector (velura.io/plane In
+    # [... kubeflow]) that mutates KFP/Argo workflow pods to restricted PSA.
+    velura.io/plane: kubeflow
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: latest
     pod-security.kubernetes.io/warn: restricted
