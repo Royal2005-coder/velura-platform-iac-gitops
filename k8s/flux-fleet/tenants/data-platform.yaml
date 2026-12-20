@@ -269,6 +269,23 @@ subjects:
     name: flux-data-platform
     namespace: flux-data-platform
 ---
+# Additive NetworkPolicy for the shared SeaweedFS S3 gateway (namespace storage):
+# the lakehouse overlay adds lakehouse-s3-clients there (default-deny stays owned
+# by velura-infra). Only networkpolicies are used through this binding.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velura-flux-data-platform-crossns
+  namespace: storage
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velura-flux-data-platform-crossns
+subjects:
+  - kind: ServiceAccount
+    name: flux-data-platform
+    namespace: flux-data-platform
+---
 # ExternalSecret for alertmanager-config lives in namespace observability (the
 # alertmanager workload is owned by the foundation overlay). Grant the tenant
 # SA external-secrets + secret management only in that namespace.

@@ -46,6 +46,7 @@ PREEXISTING_NAMESPACES = {
     "database",
     "datahub",
     "observability",
+    "storage",
 }
 FORBIDDEN_HEAVY_BATCH = ("spark", "airflow", "kubeflow", "hive-metastore", "hivemetastore", "datahub")
 
@@ -425,3 +426,81 @@ def test_backup_and_unseal_manifests() -> None:
         assert spec["containers"][0]["image"] == "ghcr.io/royal2005-coder/velura-backup:1.1.0"
         assert spec["containers"][0]["securityContext"]["allowPrivilegeEscalation"] is False
     assert "velura-bank-fraud-train" in crons
+
+
+def test_lakehouse_stack_and_pod_security_restricted() -> None:
+    docs = _load_all_k8s_docs()
+
+    # data-platform enforces Pod Security restricted (workloads are compliant).
+    ns_doc = next(
+        doc
+        for _, doc in docs
+        if doc.get("kind") == "Namespace" and doc["metadata"]["name"] == "data-platform"
+    )
+    assert ns_doc["metadata"]["labels"]["pod-security.kubernetes.io/enforce"] == "restricted"
+
+    # Lakehouse secrets are pulled from Vault through ESO (no inline values).
+    by_ns_name = {
+        (doc["metadata"].get("namespace"), doc["metadata"]["name"]): doc
+        for _, doc in docs
+        if doc.get("kind") == "ExternalSecret"
+    }
+    lakehouse = by_ns_name[("data-platform", "lakehouse-secrets")]
+    assert lakehouse["spec"]["secretStoreRef"]["name"] == "velura-data-platform"
+    assert {"postgres-password", "s3-access-key", "s3-secret-key"} == {
+        item["secretKey"] for item in lakehouse["spec"]["data"]
+    }
+    s3_es = by_ns_name[("streaming-data", "lakehouse-s3")]
+    assert s3_es["spec"]["secretStoreRef"]["name"] == "velura-streaming-data"
+    assert {"s3-access-key", "s3-secret-key"} == {
+        item["secretKey"] for item in s3_es["spec"]["data"]
+    }
+
+    # Trino + Hive Metastore deployments are restricted-compliant.
+    for name in ("trino", "hive-metastore", "hive-metastore-postgres"):
+        dep = next(
+            doc
+            for _, doc in docs
+            if doc.get("kind") == "Deployment"
+            and doc["metadata"]["namespace"] == "data-platform"
+            and doc["metadata"]["name"] == name
+        )
+        pod_spec = dep["spec"]["template"]["spec"]
+        psec = pod_spec["securityContext"]
+        assert psec["runAsNonRoot"] is True, name
+        assert psec["seccompProfile"]["type"] == "RuntimeDefault", name
+        for c in pod_spec["containers"]:
+            csec = c["securityContext"]
+            assert csec["allowPrivilegeEscalation"] is False, (name, c["name"])
+            assert "ALL" in csec["capabilities"]["drop"], (name, c["name"])
+
+    # Contract-generated KafkaTopic CRs are attached to the streaming-kafka overlay.
+    overlay = (REPO_ROOT / "k8s/clusters/velura/overlays/streaming-kafka/kustomization.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert "contracts/generated/kafka-topics.yaml" in overlay
+
+    # Kafka Connect Iceberg sink: worker + one connector per contract topic.
+    kafka_docs = [doc for p, doc in docs if p.name == "kafka-connect-iceberg.yaml"]
+    connect = next(doc for doc in kafka_docs if doc["kind"] == "KafkaConnect")
+    assert connect["spec"]["image"].startswith("ghcr.io/royal2005-coder/velura-kafka-connect-iceberg:")
+    connectors = [doc for doc in kafka_docs if doc["kind"] == "KafkaConnector"]
+    assert len(connectors) == 7
+    for conn in connectors:
+        cfg = conn["spec"]["config"]
+        assert conn["spec"]["class"] == "org.apache.iceberg.connect.IcebergSinkConnector"
+        assert cfg["iceberg.catalog.type"] == "hive"
+        assert cfg["iceberg.catalog.uri"].startswith("thrift://hive-metastore.data-platform.svc")
+        assert cfg["iceberg.catalog.io-impl"] == "org.apache.iceberg.aws.s3.S3FileIO"
+        assert cfg["iceberg.catalog.s3.access-key-id"].startswith("${env:")
+        assert cfg["iceberg.catalog.s3.secret-access-key"].startswith("${env:")
+
+    # dbt runtime CronJob builds models from the repo checkout (git-sync init).
+    dbt = next(
+        doc
+        for _, doc in docs
+        if doc.get("kind") == "CronJob" and doc["metadata"]["name"] == "velura-dbt-banking"
+    )
+    pod_spec = dbt["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    assert pod_spec["initContainers"][0]["name"] == "git-sync"
+    assert pod_spec["containers"][0]["image"].startswith("ghcr.io/royal2005-coder/velura-dbt-trino:")

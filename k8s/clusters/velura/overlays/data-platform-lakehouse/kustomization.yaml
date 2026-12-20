@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Lakehouse query layer: Hive Metastore (+ Postgres), Trino coordinator with the
+# Iceberg `lakehouse` catalog on SeaweedFS S3, dbt-trino runtime CronJob and the
+# idempotent lakehouse bootstrap CronJob. Secrets come from lakehouse-secrets
+# (ExternalSecret in the core overlay).
+resources:
+  - ../../../../data-platform/11-lakehouse.yaml
+  - ../../../../data-platform/12-dbt.yaml
+  - ../../../../data-platform/13-lakehouse-bootstrap.yaml

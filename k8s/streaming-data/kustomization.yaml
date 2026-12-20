@@ -6,6 +6,7 @@ resources:
   - schema-registration-job.yaml
   - aws-emulator-host.yaml
   - flink-cep.yaml
+  - kafka-connect-iceberg.yaml
 # Subject contracts live in ./schemas/<subject>.json (exported from the live registry);
 # the Job posts each one to /subjects/<subject>/versions with schemaType JSON.
 generatorOptions:

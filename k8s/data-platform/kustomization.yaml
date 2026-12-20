@@ -15,6 +15,9 @@ resources:
   - 08-backup.yaml
   - 09-datahub-sync.yaml
   - 10-external-secrets.yaml
+  - 11-lakehouse.yaml
+  - 12-dbt.yaml
+  - 13-lakehouse-bootstrap.yaml
 generatorOptions:
   disableNameSuffixHash: true
 configMapGenerator:

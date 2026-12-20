@@ -1,13 +1,18 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 # Kafka (Strimzi 0.43, 3 KRaft brokers + node pool), the aws-emulator-host
-# Endpoints alias and the Flink CEP config. The Flink Kubernetes operator is
+# Endpoints alias, the Flink CEP config and the contract-generated KafkaTopic
+# CRs (contracts/generated/kafka-topics.yaml). The Flink Kubernetes operator is
 # not needed on the live cluster (streaming phase runs Flink SQL in-pod), so
 # its HelmRepository/HelmRelease are removed here.
 resources:
   - ../../../../streaming-data/kafka-cluster.yaml
   - ../../../../streaming-data/aws-emulator-host.yaml
   - ../../../../streaming-data/flink-cep.yaml
+  # KafkaTopic CRs generated from contracts/banking.yaml (single source of truth
+  # for topic partitions/replicas/retention/schema; drift is caught by
+  # scripts/data-contracts/contracts.py --check and --verify-cluster in CI).
+  - ../../../../../contracts/generated/kafka-topics.yaml
 patches:
   - patch: |-
       $patch: delete

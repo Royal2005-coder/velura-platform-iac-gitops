@@ -1,0 +1,429 @@
+# Lakehouse query layer: Hive Metastore (Thrift, Postgres-backed) + single-node
+# Trino 468 coordinator with an Iceberg `lakehouse` catalog on the shared
+# SeaweedFS S3 gateway (storage/s3-service:9000, bucket s3://lakehouse).
+# Secrets (metastore Postgres password, S3 keys) come from the `lakehouse-secrets`
+# ExternalSecret in 10-external-secrets.yaml (Vault kv data-platform/lakehouse).
+# All pods are Pod Security `restricted` compliant.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hive-metastore-postgres-data
+  namespace: data-platform
+  labels:
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hive-metastore-postgres
+  namespace: data-platform
+  labels: {app: hive-metastore-postgres, app.kubernetes.io/part-of: velura-data-platform}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: hive-metastore-postgres}
+  template:
+    metadata:
+      labels: {app: hive-metastore-postgres}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgres
+          image: postgres:16-bookworm
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: POSTGRES_DB, value: metastore}
+            - {name: POSTGRES_USER, value: hive}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: postgres-password}}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports: [{name: pg, containerPort: 5432}]
+          readinessProbe:
+            exec: {command: [pg_isready, -U, hive, -d, metastore]}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: hive-metastore-postgres-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hive-metastore-postgres
+  namespace: data-platform
+spec:
+  selector: {app: hive-metastore-postgres}
+  ports: [{name: pg, port: 5432, targetPort: 5432}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hive-metastore
+  namespace: data-platform
+  labels: {app: hive-metastore, app.kubernetes.io/part-of: velura-data-platform}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: hive-metastore}
+  template:
+    metadata:
+      labels: {app: hive-metastore}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: hive-metastore
+          image: ghcr.io/royal2005-coder/velura-hive-metastore:3.1.3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: SERVICE_NAME, value: metastore}
+            - {name: DB_DRIVER, value: postgres}
+            - {name: HADOOP_HEAPSIZE, value: "512"}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: postgres-password}}
+            - name: SERVICE_OPTS
+              value: "-Djavax.jdo.option.ConnectionDriverName=org.postgresql.Driver -Djavax.jdo.option.ConnectionURL=jdbc:postgresql://hive-metastore-postgres.data-platform.svc.cluster.local:5432/metastore -Djavax.jdo.option.ConnectionUserName=hive -Djavax.jdo.option.ConnectionPassword=$(POSTGRES_PASSWORD) -Dhive.metastore.warehouse.dir=s3a://lakehouse/warehouse"
+          ports: [{name: thrift, containerPort: 9083}]
+          startupProbe:
+            tcpSocket: {port: 9083}
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            tcpSocket: {port: 9083}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: 9083}
+            periodSeconds: 30
+            failureThreshold: 6
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1024Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: logs, mountPath: /opt/hive/logs}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hive-metastore
+  namespace: data-platform
+spec:
+  selector: {app: hive-metastore}
+  ports: [{name: thrift, port: 9083, targetPort: 9083}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-config
+  namespace: data-platform
+  labels: {app.kubernetes.io/part-of: velura-data-platform}
+data:
+  config.properties: |
+    coordinator=true
+    node-scheduler.include-coordinator=true
+    http-server.http.port=8080
+    discovery.uri=http://localhost:8080
+    query.max-memory=800MB
+    query.max-memory-per-node=800MB
+    query.max-total-memory=1100MB
+    shutdown.graceful=false
+  node.properties: |
+    node.environment=production
+    node.id=velura-trino-1
+    node.data-dir=/data/trino
+  jvm.config: |
+    -server
+    -Xmx1G
+    -XX:+UseG1GC
+    -XX:G1HeapRegionSize=32M
+    -XX:+ExplicitGCInvokesConcurrent
+    -XX:+HeapDumpOnOutOfMemoryError
+    -XX:+ExitOnOutOfMemoryError
+  log.properties: |
+    io.trino=INFO
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-catalog-lakehouse
+  namespace: data-platform
+  labels: {app.kubernetes.io/part-of: velura-data-platform}
+data:
+  lakehouse.properties: |
+    connector.name=iceberg
+    iceberg.catalog.type=hive_metastore
+    hive.metastore.uri=thrift://hive-metastore.data-platform.svc.cluster.local:9083
+    hive.s3.endpoint=http://s3-service.storage.svc.cluster.local:9000
+    hive.s3.path-style-access=true
+    hive.s3.aws-access-key=${ENV:S3_ACCESS_KEY}
+    hive.s3.aws-secret-key=${ENV:S3_SECRET_KEY}
+    hive.s3.ssl.enabled=false
+    hive.s3.region=us-east-1
+    iceberg.file-format=PARQUET
+    iceberg.register-table-procedure.enabled=true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trino
+  namespace: data-platform
+  labels: {app: trino, app.kubernetes.io/part-of: velura-data-platform}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: trino}
+  template:
+    metadata:
+      labels: {app: trino}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: trino
+          image: trinodb/trino:468
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          env:
+            - name: S3_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: s3-access-key}}
+            - name: S3_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: s3-secret-key}}
+            - {name: JAVA_TOOL_OPTIONS, value: "-Dfile.encoding=UTF-8"}
+          ports: [{name: http, containerPort: 8080}]
+          startupProbe:
+            httpGet: {path: /v1/info, port: 8080}
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: {path: /v1/info, port: 8080}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /v1/info, port: 8080}
+            periodSeconds: 30
+            failureThreshold: 6
+          resources:
+            requests: {cpu: 500m, memory: 512Mi}
+            limits: {cpu: "2", memory: 1536Mi}
+          volumeMounts:
+            - {name: trino-config, mountPath: /etc/trino, readOnly: true}
+            - {name: trino-catalog, mountPath: /etc/trino/catalog, readOnly: true}
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: trino-config
+          configMap: {name: trino-config}
+        - name: trino-catalog
+          configMap: {name: trino-catalog-lakehouse}
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino
+  namespace: data-platform
+spec:
+  selector: {app: trino}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
+---
+# Trino: reachable only from data-platform query clients (dbt CronJob, bootstrap
+# CronJob, Airflow); egress limited to DNS, Hive Metastore and SeaweedFS S3.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lakehouse-trino
+  namespace: data-platform
+spec:
+  podSelector:
+    matchLabels: {app: trino}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [velura-dbt-banking, lakehouse-bootstrap, airflow]
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector:
+            matchLabels: {app: hive-metastore}
+      ports:
+        - {protocol: TCP, port: 9083}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: storage
+      ports:
+        - {protocol: TCP, port: 9000}
+---
+# Hive Metastore: reachable from Trino (data-platform) and the Iceberg Kafka
+# Connect sink (streaming-data); egress only to its Postgres metadata DB.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lakehouse-hive-metastore
+  namespace: data-platform
+spec:
+  podSelector:
+    matchLabels: {app: hive-metastore}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: trino}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: streaming-data
+      ports:
+        - {protocol: TCP, port: 9083}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector:
+            matchLabels: {app: hive-metastore-postgres}
+      ports:
+        - {protocol: TCP, port: 5432}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lakehouse-hive-metastore-postgres
+  namespace: data-platform
+spec:
+  podSelector:
+    matchLabels: {app: hive-metastore-postgres}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: hive-metastore}
+      ports:
+        - {protocol: TCP, port: 5432}
+---
+# dbt runtime and lakehouse bootstrap jobs: DNS, Trino, and HTTPS (git clone).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lakehouse-jobs
+  namespace: data-platform
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [velura-dbt-banking, lakehouse-bootstrap]
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector:
+            matchLabels: {app: trino}
+      ports:
+        - {protocol: TCP, port: 8080}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 127.0.0.0/8
+      ports:
+        - {protocol: TCP, port: 443}
+---
+# Additive ingress for the shared SeaweedFS S3 gateway (namespace storage has its
+# own default-deny owned by velura-infra): allow only the lakehouse writers and
+# readers — Trino in data-platform and the Iceberg Kafka Connect sink in
+# streaming-data — to reach the S3 API on 9000.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lakehouse-s3-clients
+  namespace: storage
+spec:
+  podSelector:
+    matchLabels: {app: s3-storage}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data-platform
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: streaming-data
+      ports:
+        - {protocol: TCP, port: 9000}

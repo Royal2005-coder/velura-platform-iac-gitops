@@ -112,6 +112,22 @@ spec:
           port: 443
         - protocol: TCP
           port: 6443
+    # Iceberg Kafka Connect sink -> Hive Metastore (data-platform:9083) and
+    # SeaweedFS S3 gateway (storage:9000) for Iceberg table commits and Parquet writes.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data-platform
+      ports:
+        - protocol: TCP
+          port: 9083
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: storage
+      ports:
+        - protocol: TCP
+          port: 9000
     # External S3 (443) / aws-emulator (9297) for Outbox Shipper & Feast Offline Parquet
     - ports:
         - protocol: TCP

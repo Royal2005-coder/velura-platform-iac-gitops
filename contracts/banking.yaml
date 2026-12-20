@@ -195,4 +195,4 @@ dags:
     schedule: "0 * * * *"
     owner: data-platform
     source: airflow/dags/velura_bankops_health.py
-    description: BankOps/replay health checks (existing DAG in ConfigMap airflow-dags).
+    description: BankOps/replay health checks (DAG file synced by git-sync sidecar).

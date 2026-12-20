@@ -200,3 +200,45 @@ spec:
   sourceRef:
     kind: GitRepository
     name: velura-platform
+---
+# Lakehouse query layer: Hive Metastore (Postgres-backed), Trino 468 with the
+# Iceberg `lakehouse` catalog on SeaweedFS S3, dbt-trino runtime CronJob and the
+# idempotent lakehouse bootstrap CronJob.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-data-platform-lakehouse
+  namespace: flux-data-platform
+spec:
+  dependsOn:
+    - name: velura-data-platform-core
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/data-platform-lakehouse
+  prune: true
+  serviceAccountName: flux-data-platform
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform
+---
+# Iceberg lakehouse sink: Strimzi Kafka Connect worker (Iceberg sink connector)
+# + one KafkaConnector per contract topic; writes Parquet/Iceberg to
+# s3://lakehouse/warehouse and registers tables in the Hive Metastore.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-kafka-connect
+  namespace: flux-data-platform
+spec:
+  dependsOn:
+    - name: velura-kafka
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/streaming-kafka-connect
+  prune: true
+  serviceAccountName: flux-data-platform
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform

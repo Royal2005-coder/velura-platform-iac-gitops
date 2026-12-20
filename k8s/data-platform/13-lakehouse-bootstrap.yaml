@@ -1,0 +1,235 @@
+# One-shot (idempotent, scheduled daily as a safety net) lakehouse bootstrap.
+# Waits for Trino, creates the Iceberg `banking` schema and the contract source
+# tables (datasets in contracts/banking.yaml), and seeds a small reference
+# sample when a table is empty so the dbt runtime can be verified end-to-end.
+# Real event data lands in banking.bank_transactions* via the Iceberg Kafka
+# Connect sink (k8s/streaming-data/kafka-connect-iceberg.yaml).
+# Trigger manually: kubectl -n data-platform create job --from=cronjob/lakehouse-bootstrap bootstrap-<ts>
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lakehouse-bootstrap-script
+  namespace: data-platform
+  labels: {app.kubernetes.io/part-of: velura-data-platform}
+data:
+  bootstrap.py: |
+    #!/usr/bin/env python3
+    """Idempotent Velura lakehouse bootstrap (Trino REST API, stdlib only)."""
+    import json
+    import time
+    import urllib.request
+
+    TRINO = "http://trino.data-platform.svc.cluster.local:8080"
+    USER = "svc_bootstrap"
+
+
+    def wait_ready(timeout=240):
+        deadline = time.time() + timeout
+        last = None
+        while time.time() < deadline:
+            try:
+                with urllib.request.urlopen(TRINO + "/v1/info", timeout=5) as r:
+                    info = json.load(r)
+                if not info.get("starting") and info.get("ready", True):
+                    print("trino ready:", info.get("nodeVersion"))
+                    return
+            except Exception as exc:  # noqa: BLE001 - startup polling
+                last = exc
+            time.sleep(3)
+        raise SystemExit("trino not ready: %s" % last)
+
+
+    def query(sql, catalog="lakehouse", schema="information_schema"):
+        req = urllib.request.Request(
+            TRINO + "/v1/statement",
+            data=sql.encode(),
+            headers={
+                "X-Trino-User": USER,
+                "X-Trino-Catalog": catalog,
+                "X-Trino-Schema": schema,
+            },
+        )
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.load(r)
+        rows = []
+        while True:
+            if "error" in data:
+                raise RuntimeError("%s -> %s" % (sql, data["error"].get("message")))
+            rows.extend(data.get("data", []))
+            nxt = data.get("nextUri")
+            if not nxt:
+                return rows
+            time.sleep(0.2)
+            with urllib.request.urlopen(nxt, timeout=30) as r:
+                data = json.load(r)
+
+
+    DDL = [
+        "CREATE SCHEMA IF NOT EXISTS lakehouse.banking "
+        "WITH (location = 's3://lakehouse/warehouse/banking')",
+        "CREATE TABLE IF NOT EXISTS lakehouse.banking.stg_transactions ("
+        "transaction_id varchar, card_id varchar, customer_id varchar, merchant_id varchar, "
+        "txn_ts timestamp(6), txn_date date, amount_vnd double, channel varchar, currency varchar, "
+        "status varchar, auth_method varchar, txn_unit varchar)",
+        "CREATE TABLE IF NOT EXISTS lakehouse.banking.stg_customers ("
+        "customer_id varchar, full_name varchar, segment varchar, province_code varchar, "
+        "created_at timestamp(6))",
+        "CREATE TABLE IF NOT EXISTS lakehouse.banking.dim_customer ("
+        "customer_id varchar, full_name varchar, segment varchar, province_code varchar)",
+        "CREATE TABLE IF NOT EXISTS lakehouse.banking.dim_card ("
+        "card_id varchar, customer_id varchar, card_type varchar, issue_ts timestamp(6))",
+        "CREATE TABLE IF NOT EXISTS lakehouse.banking.dim_merchant ("
+        "merchant_id varchar, merchant_name varchar, category varchar, is_online boolean)",
+        "CREATE TABLE IF NOT EXISTS lakehouse.banking.dim_date ("
+        "date_key date, yr integer, mon integer, day_of_month integer)",
+        "CREATE TABLE IF NOT EXISTS lakehouse.banking.fact_transaction ("
+        "transaction_id varchar, customer_id varchar, card_id varchar, merchant_id varchar, "
+        "txn_ts timestamp(6), txn_date date, amount_vnd double, channel varchar, currency varchar, "
+        "auth_method varchar, txn_unit varchar, status varchar)",
+        "CREATE TABLE IF NOT EXISTS lakehouse.banking.feat_card_txn_stats_daily ("
+        "txn_date date, card_id varchar, amount double, txn_count integer)",
+        "CREATE TABLE IF NOT EXISTS lakehouse.banking.label_transaction ("
+        "transaction_id varchar, customer_id varchar, is_fraud boolean, "
+        "fraud_reported_ts timestamp(6), label_as_of date)",
+    ]
+
+    SEED = {
+        "stg_transactions": [
+            "('txn-0001','card_1a2b3c4d','cust_0001','merch_0001',TIMESTAMP '2026-10-01 09:15:00',"
+            "DATE '2026-10-01',1250000.0,'pos','VND','settled','chip','HCM')",
+            "('txn-0002','card_1a2b3c4d','cust_0001','merch_0002',TIMESTAMP '2026-10-01 21:40:00',"
+            "DATE '2026-10-01',4800000.0,'ecom','VND','settled','otp','HCM')",
+            "('txn-0003','card_9f8e7d6c','cust_0002','merch_0003',TIMESTAMP '2026-10-02 03:05:00',"
+            "DATE '2026-10-02',990000.0,'atm','VND','settled','pin','HN')",
+            "('txn-0004','card_9f8e7d6c','cust_0002','merch_0002',TIMESTAMP '2026-10-02 12:30:00',"
+            "DATE '2026-10-02',250000.0,'ecom','USD','reversed','otp','HN')",
+        ],
+        "stg_customers": [
+            "('cust_0001','Nguyen Van A','mass','HCM',TIMESTAMP '2024-01-01 00:00:00')",
+            "('cust_0002','Tran Thi B','affluent','HN',TIMESTAMP '2023-05-05 00:00:00')",
+        ],
+        "dim_customer": [
+            "('cust_0001','Nguyen Van A','mass','HCM')",
+            "('cust_0002','Tran Thi B','affluent','HN')",
+        ],
+        "dim_card": [
+            "('card_1a2b3c4d','cust_0001','debit',TIMESTAMP '2025-01-10 00:00:00')",
+            "('card_9f8e7d6c','cust_0002','credit',TIMESTAMP '2024-06-01 00:00:00')",
+        ],
+        "dim_merchant": [
+            "('merch_0001','Velura Mart','retail',false)",
+            "('merch_0002','Velura Online','ecommerce',true)",
+            "('merch_0003','ATM Network','atm',false)",
+        ],
+        "dim_date": [
+            "(DATE '2026-10-01',2026,10,1)",
+            "(DATE '2026-10-02',2026,10,2)",
+        ],
+        "fact_transaction": [
+            "('txn-0001','cust_0001','card_1a2b3c4d','merch_0001',TIMESTAMP '2026-10-01 09:15:00',"
+            "DATE '2026-10-01',1250000.0,'pos','VND','chip','HCM','settled')",
+            "('txn-0002','cust_0001','card_1a2b3c4d','merch_0002',TIMESTAMP '2026-10-01 21:40:00',"
+            "DATE '2026-10-01',4800000.0,'ecom','VND','otp','HCM','settled')",
+            "('txn-0003','cust_0002','card_9f8e7d6c','merch_0003',TIMESTAMP '2026-10-02 03:05:00',"
+            "DATE '2026-10-02',990000.0,'atm','VND','pin','HN','settled')",
+            "('txn-0004','cust_0002','card_9f8e7d6c','merch_0002',TIMESTAMP '2026-10-02 12:30:00',"
+            "DATE '2026-10-02',250000.0,'ecom','USD','otp','HN','reversed')",
+        ],
+        "feat_card_txn_stats_daily": [
+            "(DATE '2026-10-01','card_1a2b3c4d',6050000.0,2)",
+            "(DATE '2026-10-02','card_9f8e7d6c',1240000.0,2)",
+        ],
+        "label_transaction": [
+            "('txn-0001','cust_0001',false,TIMESTAMP '2026-10-20 00:00:00',DATE '2026-10-16')",
+            "('txn-0002','cust_0001',true,TIMESTAMP '2026-10-21 00:00:00',DATE '2026-10-16')",
+        ],
+    }
+
+    COLUMNS = {
+        "stg_transactions": "transaction_id,card_id,customer_id,merchant_id,txn_ts,txn_date,"
+        "amount_vnd,channel,currency,status,auth_method,txn_unit",
+        "stg_customers": "customer_id,full_name,segment,province_code,created_at",
+        "dim_customer": "customer_id,full_name,segment,province_code",
+        "dim_card": "card_id,customer_id,card_type,issue_ts",
+        "dim_merchant": "merchant_id,merchant_name,category,is_online",
+        "dim_date": "date_key,yr,mon,day_of_month",
+        "fact_transaction": "transaction_id,customer_id,card_id,merchant_id,txn_ts,txn_date,"
+        "amount_vnd,channel,currency,auth_method,txn_unit,status",
+        "feat_card_txn_stats_daily": "txn_date,card_id,amount,txn_count",
+        "label_transaction": "transaction_id,customer_id,is_fraud,fraud_reported_ts,label_as_of",
+    }
+
+
+    def main():
+        wait_ready()
+        for stmt in DDL:
+            query(stmt)
+            print("ok:", stmt.split(" (")[0][:90])
+        for table, rows in SEED.items():
+            count = query("SELECT count(*) FROM lakehouse.banking.%s" % table)[0][0]
+            if int(count) > 0:
+                print("seed skip %s (%s rows)" % (table, count))
+                continue
+            values = ",".join(rows)
+            query(
+                "INSERT INTO lakehouse.banking.%s (%s) VALUES %s"
+                % (table, COLUMNS[table], values)
+            )
+            print("seeded %s: %d rows" % (table, len(rows)))
+        tables = query(
+            "SELECT table_name FROM lakehouse.information_schema.tables "
+            "WHERE table_schema = 'banking' ORDER BY table_name"
+        )
+        print("banking tables:", ",".join(r[0] for r in tables))
+
+
+    if __name__ == "__main__":
+        main()
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: lakehouse-bootstrap
+  namespace: data-platform
+  labels: {app: lakehouse-bootstrap, app.kubernetes.io/part-of: velura-data-platform}
+spec:
+  schedule: "0 3 * * *"
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels: {app: lakehouse-bootstrap}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: bootstrap
+              image: python:3.12-alpine
+              command: [python, /app/bootstrap.py]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {cpu: 250m, memory: 128Mi}
+              volumeMounts:
+                - {name: script, mountPath: /app, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: script
+              configMap: {name: lakehouse-bootstrap-script}
+            - name: tmp
+              emptyDir: {}

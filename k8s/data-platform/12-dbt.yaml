@@ -1,0 +1,90 @@
+# dbt-trino runtime: builds the banking models (dbt/models) on the Trino
+# lakehouse catalog (Iceberg on Hive Metastore + SeaweedFS S3). The project is
+# checked out from this repository by a git-sync init container so dbt models
+# and the contract-generated sources.yml have a single source of truth.
+# Profile comes from dbt/profiles.yml via DBT_* env vars (no secrets in git;
+# Trino is cluster-internal only and not exposed outside data-platform).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: velura-dbt-banking
+  namespace: data-platform
+  labels: {app: velura-dbt-banking, app.kubernetes.io/part-of: velura-data-platform}
+spec:
+  schedule: "15 2 * * *"
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels: {app: velura-dbt-banking}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: git-sync
+              image: registry.k8s.io/git-sync/git-sync:v4.3.0
+              args:
+                - --repo=https://github.com/Royal2005-coder/velura-platform-iac-gitops.git
+                - --ref=main
+                - --depth=1
+                - --root=/workspace
+                - --link=current
+                - --one-time
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 10m, memory: 24Mi}
+                limits: {cpu: 100m, memory: 64Mi}
+              volumeMounts:
+                - {name: workspace, mountPath: /workspace}
+          containers:
+            - name: dbt
+              image: ghcr.io/royal2005-coder/velura-dbt-trino:1.12.0
+              args:
+                - build
+                - --project-dir
+                - /workspace/current/dbt
+                - --profiles-dir
+                - /workspace/current/dbt
+                - --target-path
+                - /tmp/dbt-target
+                - --log-path
+                - /tmp/dbt-logs
+              env:
+                - {name: HOME, value: /tmp}
+                - {name: DBT_PROFILES_DIR, value: /workspace/current/dbt}
+                - {name: DBT_TRINO_HOST, value: trino.data-platform.svc.cluster.local}
+                - {name: DBT_TRINO_PORT, value: "8080"}
+                - {name: DBT_TRINO_USER, value: svc_dbt}
+                - {name: DBT_TRINO_METHOD, value: none}
+                - {name: DBT_TRINO_SCHEME, value: http}
+                - {name: DBT_TRINO_CATALOG, value: lakehouse}
+                - {name: DBT_TRINO_SCHEMA, value: analytics}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 100m, memory: 128Mi}
+                limits: {cpu: 500m, memory: 512Mi}
+              volumeMounts:
+                - {name: workspace, mountPath: /workspace}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: workspace
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}

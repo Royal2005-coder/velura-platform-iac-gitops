@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Iceberg lakehouse sink: Strimzi Kafka Connect worker (custom image with the
+# Apache Iceberg Kafka Connect sink connector) + one KafkaConnector per contract
+# topic + control topic. S3 credentials via ExternalSecret lakehouse-s3 (Vault).
+resources:
+  - ../../../../streaming-data/kafka-connect-iceberg.yaml
