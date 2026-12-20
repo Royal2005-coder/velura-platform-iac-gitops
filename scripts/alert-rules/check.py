@@ -98,7 +98,12 @@ def check_files(paths: list[Path]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     root = Path(__file__).resolve().parent.parent.parent
-    paths = [Path(a) for a in argv[1:]] or sorted((root / "observability" / "alert-rules").glob("*.yaml"))
+    paths = [Path(a) for a in argv[1:]] or [
+        p
+        for p in sorted((root / "observability" / "alert-rules").glob("*.yaml"))
+        # kustomization.yaml renders the ConfigMap and is not a rule file.
+        if p.name != "kustomization.yaml"
+    ]
     if not paths:
         print("ERROR no alert rule files found")
         return 1

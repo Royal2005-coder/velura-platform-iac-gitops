@@ -4,3 +4,4 @@ kind: Kustomization
 # the data-platform alert-rule ConfigMap into the observability namespace.
 resources:
   - ../../../../../observability/alert-rules
+  - ../../../../../observability/vmalert-data-platform/vmalert-data-platform.yaml

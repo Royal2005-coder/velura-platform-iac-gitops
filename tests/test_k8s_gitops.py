@@ -32,6 +32,9 @@ FLUX_FLEET_NAMESPACES = {"flux-data-platform", "flux-banking", "flux-aiops"}
 # Data platform workloads (MLflow, Airflow, tunnels) live outside the core zero-trust set.
 PLATFORM_NAMESPACES = {"data-platform"}
 EXPECTED_NAMESPACES = {"flux-system"} | NON_FLUX_NAMESPACES | FLUX_FLEET_NAMESPACES | PLATFORM_NAMESPACES
+# ML/AI workload namespaces declared in k8s/namespaces/psa-workload-namespaces.yaml
+# and hardened to Pod Security restricted.
+PSA_WORKLOAD_NAMESPACES = {"kserve", "kubeflow", "velura-sim"}
 # Pre-existing cluster namespaces that this repo may add additive policies to (never declares them).
 # `datahub` is created by the Helm chart (helm-values/datahub/namespace.yaml) and hosts the
 # DataHub catalog sync CronJob (k8s/data-platform/09-datahub-sync.yaml); `observability` is
@@ -100,7 +103,7 @@ def test_canonical_namespaces_and_no_heavy_batch_in_core() -> None:
     }
     # flux-system pre-exists on the shared cluster and must never be (re)declared by this repo;
     # declared namespaces are the core set + data-platform + the three Flux fleet instances.
-    assert ns_kinds == EXPECTED_NAMESPACES - {"flux-system"}
+    assert ns_kinds == (EXPECTED_NAMESPACES | PSA_WORKLOAD_NAMESPACES) - {"flux-system"}
 
     for path, doc in docs:
         ns = doc.get("metadata", {}).get("namespace")
@@ -517,11 +520,11 @@ def test_observability_alert_rules_kustomization() -> None:
     assert "name: velura-data-platform-alert-rules" in gen
     assert "namespace: observability" in gen
     assert "rules.yaml=velura-data-platform.yaml" in gen
-    assert "vmalert-data-platform.yaml" in gen
-    vm = (REPO_ROOT / "observability/alert-rules/vmalert-data-platform.yaml").read_text(encoding="utf-8")
+    vm = (REPO_ROOT / "observability/vmalert-data-platform/vmalert-data-platform.yaml").read_text(encoding="utf-8")
     assert "name: vmalert-data-platform" in vm
     assert "configMap:" in vm and "name: velura-data-platform-alert-rules" in vm
     assert "- -rule=/etc/vmalert/rules.yaml" in vm
+    assert "vmalert-data-platform.yaml" in overlay
 
     syncs = (REPO_ROOT / "k8s/flux-fleet/syncs/data-platform.yaml").read_text(encoding="utf-8")
     assert "name: velura-observability-alert-rules" in syncs
@@ -533,10 +536,12 @@ def test_observability_alert_rules_kustomization() -> None:
 
 def test_psa_enforce_ml_namespaces_and_workloads() -> None:
     # kserve/kubeflow/velura-sim namespaces enforce Pod Security restricted.
-    ns = (REPO_ROOT / "k8s/namespaces/namespaces.yaml").read_text(encoding="utf-8")
+    ns = (REPO_ROOT / "k8s/namespaces/psa-workload-namespaces.yaml").read_text(encoding="utf-8")
     for name in ("kserve", "kubeflow", "velura-sim"):
         assert f"name: {name}" in ns
-    assert ns.count("pod-security.kubernetes.io/enforce: restricted") >= 7
+    assert ns.count("pod-security.kubernetes.io/enforce: restricted") >= 3
+    ns_kust = (REPO_ROOT / "k8s/namespaces/kustomization.yaml").read_text(encoding="utf-8")
+    assert "psa-workload-namespaces.yaml" in ns_kust
     # External workloads remediated through partial SSA patches owned by the
     # data-platform tenant.
     overlay_dir = REPO_ROOT / "k8s/clusters/velura/overlays/psa-workloads"
@@ -547,7 +552,7 @@ def test_psa_enforce_ml_namespaces_and_workloads() -> None:
     cache = (overlay_dir / "cache-deployer-deployment.yaml").read_text(encoding="utf-8")
     assert "namespace: kubeflow" in cache
     assert "allowPrivilegeEscalation: false" in cache
-    assert 'drop: ["ALL"]' in cache
+    assert "capabilities:" in cache and "- ALL" in cache
     redis = (overlay_dir / "redis.yaml").read_text(encoding="utf-8")
     assert "namespace: velura-sim" in redis
     assert "type: RuntimeDefault" in redis
