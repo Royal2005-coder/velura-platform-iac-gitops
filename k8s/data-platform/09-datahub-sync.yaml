@@ -6,7 +6,7 @@
 # ConfigMap datahub/velura-catalog-lineage; the phase also triggers an immediate
 # Job from this CronJob. The 02:50 schedule is the daily safety net.
 #
-# Image: signed ghcr.io/royal2005-coder/velura-datahub-sync:1.0.0
+# Image: signed ghcr.io/royal2005-coder/velura-datahub-sync:1.0.1
 # (scripts/datahub-sync, pure Python stdlib, non-root 10001).
 # DataHub token auth is disabled (SSO is at the oauth2-proxy edge), so the job
 # needs no token; GMS stays ClusterIP-only.
@@ -51,7 +51,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: sync
-              image: ghcr.io/royal2005-coder/velura-datahub-sync:1.0.0
+              image: ghcr.io/royal2005-coder/velura-datahub-sync:1.0.1
               imagePullPolicy: IfNotPresent
               env:
                 - name: GMS_URL

@@ -41,10 +41,11 @@ TOPICS = {
     "velura.dlq": "Dead-letter queue for rejected or failed stream records (3 partitions, 14d)",
 }
 
+# DataPlatformInfo.type is the PlatformType enum; custom platforms use OTHERS.
 PLATFORMS = {
-    "velura": ("Velura Lakehouse", "FILE"),
-    "kafka": ("Strimzi Kafka (streaming-data)", "FILE"),
-    "mlflow": ("MLflow Model Registry", "FILE"),
+    "velura": ("Velura Lakehouse", "OTHERS"),
+    "kafka": ("Strimzi Kafka (streaming-data)", "OTHERS"),
+    "mlflow": ("MLflow Model Registry", "OTHERS"),
 }
 
 MODEL_URN = "urn:li:mlModel:(urn:li:dataPlatform:mlflow,velura_bank_fraud_model,PROD)"
