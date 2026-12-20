@@ -52,14 +52,14 @@ kafka:
   controller:
     replicaCount: 1
     controllerOnly: false
-    heapOpts: "-Xms256m -Xmx384m"
+    heapOpts: "-Xms192m -Xmx256m"
     resources:
       requests:
         cpu: 100m
-        memory: 256Mi
+        memory: 192Mi
       limits:
         cpu: 500m
-        memory: 640Mi
+        memory: 512Mi
     extraConfig: |
       default.replication.factor=1
       offsets.topic.replication.factor=1

@@ -10,8 +10,11 @@ files=(launch.sh status.py medallion.py transform.py "$u"/pipelines/spark/{inges
 k create configmap batch-medallion "${files[@]/#/--from-file=}" --dry-run=client -o yaml | k apply -f -
 mkdir -p .runtime
 t=$(mktemp -d .runtime/export.XXXXXX)
-trap 'rm -rf "$t"' EXIT
 pod=deployment/batch-medallion
+# Idle between daily runs: the Airflow/medallion harness is only needed during the
+# phase, so scale it back to 0 on exit (frees ~190Mi on kubernet1).
+cleanup() { rm -rf "$t"; k scale "$pod" --replicas=0 >/dev/null 2>&1 || true; }
+trap cleanup EXIT
 revision=$(sha256sum "${files[@]}" | sha256sum | cut -c1-16)
 k create -f pod.yaml --dry-run=client -o json | jq --arg revision "$revision" '
   {apiVersion:"apps/v1",kind:"Deployment",metadata:.metadata,
