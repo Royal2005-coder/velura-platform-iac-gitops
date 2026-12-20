@@ -162,16 +162,16 @@ data:
     node-scheduler.include-coordinator=true
     http-server.http.port=8080
     discovery.uri=http://localhost:8080
-    query.max-memory=600MB
-    query.max-memory-per-node=600MB
-    query.max-total-memory=900MB
+    query.max-memory=800MB
+    query.max-memory-per-node=800MB
+    query.max-total-memory=1200MB
   node.properties: |
     node.environment=production
     node.id=velura-trino-1
     node.data-dir=/data/trino
   jvm.config: |
     -server
-    -Xmx1G
+    -Xmx1280m
     -XX:+UseG1GC
     -XX:G1HeapRegionSize=32M
     -XX:+ExplicitGCInvokesConcurrent
@@ -249,8 +249,8 @@ spec:
             periodSeconds: 30
             failureThreshold: 6
           resources:
-            requests: {cpu: 500m, memory: 512Mi}
-            limits: {cpu: "2", memory: 1536Mi}
+            requests: {cpu: 500m, memory: 768Mi}
+            limits: {cpu: "2", memory: 2Gi}
           volumeMounts:
             - {name: trino-config, mountPath: /etc/trino, readOnly: true}
             - {name: trino-catalog, mountPath: /etc/trino/catalog, readOnly: true}
