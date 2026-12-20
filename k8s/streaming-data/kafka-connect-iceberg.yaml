@@ -108,6 +108,10 @@ spec:
     offset.storage.replication.factor: "3"
     status.storage.replication.factor: "3"
     config.storage.replication.factor: "3"
+    # Flush every 10s so the Iceberg sink's control consumer is polled
+    # regularly (keeps its group alive and completes commit handshakes).
+    offset.flush.interval.ms: "10000"
+    offset.flush.timeout.ms: "30000"
   jvmOptions:
     -Xms: 256m
     -Xmx: 768m
