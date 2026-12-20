@@ -6,6 +6,13 @@ global:
       enabled: false
       mcpServer:
         enabled: false
+    # SSO is enforced at the edge (Cloudflare tunnel -> oauth2-proxy -> Keycloak),
+    # so DataHub's own token service is switched off: the UI needs no second
+    # login and in-cluster jobs (velura-datahub-sync) can emit metadata over the
+    # REST API without minting personal access tokens. Metadata is not secret;
+    # GMS stays ClusterIP-only and NetworkPolicy-gated.
+    metadata_service_authentication:
+      enabled: false
   datahub_standalone_consumers_enabled: false
   elasticsearch:
     host: opensearch-cluster-master
