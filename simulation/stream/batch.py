@@ -117,10 +117,35 @@ def prepare():
               for name in (EVENTS, ALERTS)]
     for future in admin.create_topics(topics, request_timeout=20).values():
         future.result()
-    metadata = admin.list_topics(timeout=20)
+    # Strimzi KRaft propagates new topic metadata asynchronously; wait for both
+    # topics to have an elected leader before asking for watermark offsets.
+    deadline = time.monotonic() + 60
+    while True:
+        metadata = admin.list_topics(timeout=20)
+        ready = all(
+            name in metadata.topics
+            and metadata.topics[name].error is None
+            and metadata.topics[name].partitions
+            and all(p.leader >= 0 for p in metadata.topics[name].partitions.values())
+            for name in (EVENTS, ALERTS)
+        )
+        if ready:
+            break
+        if time.monotonic() > deadline:
+            raise TimeoutError(f'topics {(EVENTS, ALERTS)} not ready: '
+                               f'{ {n: metadata.topics[n].error for n in (EVENTS, ALERTS) if n in metadata.topics} }')
+        time.sleep(1)
     with closing(consumer()) as client:
-        events, alerts = [client.get_watermark_offsets(TopicPartition(topic, 0), timeout=10)[1]
-                          for topic in (EVENTS, ALERTS)]
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                events, alerts = [client.get_watermark_offsets(TopicPartition(topic, 0), timeout=10)[1]
+                                  for topic in (EVENTS, ALERTS)]
+                break
+            except Exception:
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(1)
     split, resume, straddlers = split_point()
     plan = dict(cluster=metadata.cluster_id, events=events, alerts=alerts, split=split, resume=resume,
                 straddlers=straddlers, run=time.strftime('%Y%m%d%H%M%S'))
