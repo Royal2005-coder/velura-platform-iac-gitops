@@ -472,6 +472,9 @@ def env(task, memory: str = "3Gi", cpu: str = "1"):
     kubernetes.use_secret_as_env(task, "feast-credentials", {"ml_db_password": "ML_DB_PASSWORD", "redis_password": "REDIS_PASSWORD"})
     kubernetes.use_field_path_as_env(task, "POD_IP", "status.podIP")
     kubernetes.use_field_path_as_env(task, "POD_NAMESPACE", "metadata.namespace")
+    # Workflow pods run as non-root uid 10001 under Pod Security restricted.
+    task.set_env_variable("HOME", "/tmp")
+    task.set_env_variable("TMPDIR", "/tmp")
     task.set_env_variable("MLFLOW_TRACKING_URI", "http://mlflow:5000")
     task.set_env_variable("ML_IMAGE", IMAGE)
     task.set_env_variable("S3_ENDPOINT", S3_ENDPOINT)

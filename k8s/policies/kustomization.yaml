@@ -6,3 +6,4 @@ resources:
   - cosign-verify-images.yaml
   - pod-security-baseline.yaml
   - tenant-guard.yaml
+  - kubeflow-workflow-psa.yaml

@@ -589,3 +589,18 @@ def test_redpanda_console_kafka_ui() -> None:
     assert "oauth2-proxy-kafka-console" in proxies
     core = (REPO_ROOT / "k8s/clusters/velura/overlays/data-platform-core/kustomization.yaml").read_text(encoding="utf-8")
     assert "14-kafka-console-auth.yaml" in core
+
+
+def test_kubeflow_workflow_psa_mutation() -> None:
+    # KFP workflow pods get restricted securityContext from a Kyverno mutate policy
+    # (KFP 2.14.6 cannot set task securityContext directly).
+    pol = (REPO_ROOT / "k8s/policies/kubeflow-workflow-psa.yaml").read_text(encoding="utf-8")
+    assert "name: velura-kubeflow-workflow-psa" in pol
+    assert "workflows.argoproj.io/workflow" in pol
+    assert "runAsNonRoot: true" in pol
+    assert "runAsUser: 10001" in pol
+    assert 'drop: ["ALL"]' in pol
+    kust = (REPO_ROOT / "k8s/policies/kustomization.yaml").read_text(encoding="utf-8")
+    assert "kubeflow-workflow-psa.yaml" in kust
+    pipe = (REPO_ROOT / "simulation/kfp/pipeline_bank_fraud.py").read_text(encoding="utf-8")
+    assert 'set_env_variable("HOME", "/tmp")' in pipe
