@@ -112,7 +112,15 @@ data:
       </property>
       <property>
         <name>fs.s3a.aws.credentials.provider</name>
-        <value>org.apache.hadoop.fs.s3a.EnvironmentVariableCredentialsProvider</value>
+        <value>org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider</value>
+      </property>
+      <property>
+        <name>fs.s3a.access.key</name>
+        <value>${env:AWS_ACCESS_KEY_ID}</value>
+      </property>
+      <property>
+        <name>fs.s3a.secret.key</name>
+        <value>${env:AWS_SECRET_ACCESS_KEY}</value>
       </property>
     </configuration>
 ---
