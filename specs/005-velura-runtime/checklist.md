@@ -14,3 +14,6 @@
 - [x] T12 Flux CI/CD: data-platform + streaming Kustomizations, DataHub/Strimzi HelmReleases, GitHub Actions CI.
 - [x] T13 Flux fleet per project (isolated controllers/sources, no cross-project dependsOn) + data platform reference architecture blueprint.
 - [x] T14 Schema Registry live (1 replica, 8 JSON schemas as code + registration Job) and KFP 7-step banking pipeline Succeeded end-to-end; full banking simulation re-run green.
+- [x] T15 Daily backups (Postgres sim/airflow/core, KFP MySQL, MLflow PVC, Vault raft snapshot, MinIO mirror) + Vault auto-unseal + 2 cloudflared replicas verified.
+- [x] T16 Stream phase on Strimzi Kafka, outbox-shipper retired, weekly KFP CronJob Succeeded, JVM heap caps and `velura-infra` 10m interval applied.
+

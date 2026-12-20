@@ -43,7 +43,7 @@ Cloudflare tunnel and gated by Keycloak SSO (oauth2-proxy).
 - Dedicated tunnel `velura-dataplatform`, id `871a4282-9f18-4bfe-87dc-7db40c683ab1`,
   `config_src=cloudflare` (remote-managed ingress updated through the Cloudflare API:
   PUT /accounts/<acct>/cfd_tunnel/<id>/configurations).
-- Connector: Deployment `data-platform/cloudflared-dataplatform` (1 replica,
+- Connector: Deployment `data-platform/cloudflared-dataplatform` (2 replicas,
   `cloudflare/cloudflared:2026.10.0`, `TUNNEL_TOKEN` from the secret above).
 - DNS: proxied CNAMEs `<host>.royalai.dev -> 871a4282-....cfargotunnel.com`.
 - IMPORTANT: the shared `k3s-velura` tunnel secret
@@ -208,9 +208,9 @@ Production Kafka (namespace streaming-data):
   min.insync.replicas=2, auto.create.topics.enable=false, 10Gi PVC per broker,
   JVM -Xms384m/-Xmx512m, requests 250m/512Mi limits 1/1Gi, topology spread,
   Entity Operator (topic + user operator). The live overlay re-enables Kafka;
-  the Flink operator stays removed (streaming phase uses Flink SQL client in-pod)
-  and schema-registry/outbox-shipper stay at 0 replicas (schema-registry image
-  ghcr.io/royal2005-coder/schema-registry:7.7.0 returns 404).
+  the Flink operator stays removed (streaming phase uses Flink SQL client in-pod),
+  Schema Registry runs 1 replica on the signed mirror, and `outbox-s3-shipper`
+  was retired (no producer in banking-core).
 - Fixes needed to get Strimzi running on this cluster:
   - chart 0.43.0 renders duplicate RoleBindings when the release namespace is
     also in watchNamespaces -> omit watchNamespaces (operator watches its ns).
@@ -338,3 +338,29 @@ new-project onboarding steps and gap register.
   20-feature contract is kept.
 - Re-run: `simulation/kfp/submit.sh` (compile + upload version + run; add
   `--build` to rebuild/push/sign the image).
+
+
+## Backups, Vault auto-unseal, scheduled KFP and Strimzi stream (2026-12-20)
+
+- Backups: signed image `ghcr.io/royal2005-coder/velura-backup:1.1.0` (`scripts/backup/`)
+  runs as CronJobs `velura-sim/velura-backup` (03:05), `data-platform/velura-backup-mlflow`
+  (03:20), `velura-vault/vault-snapshot-backup` (02:10) -> `s3://bankops-delta/backups/velura/<stamp>/`
+  with 7-day pruning; `velura-vault/vault-unseal` runs every minute (idempotent, key in
+  `vault-custody` Secret). Full runbook: `specs/005-velura-runtime/backup-restore.md`.
+- KFP weekly schedule: CronJob `kubeflow/velura-bank-fraud-train` Mon 03:30 Asia/Ho_Chi_Minh,
+  submit image signed `velura-kfp-submit:1.0.1` (kfp 2.14.6 + kfp-kubernetes), pipeline script
+  from ConfigMap `kfp-pipeline-script` generated from `k8s/data-platform/kfp/pipeline_bank_fraud.py`
+  (test-enforced identical to `simulation/kfp/pipeline_bank_fraud.py`). Test run
+  `070fb26d-1224-4848-ab66-89043f29848a` Succeeded (15/15 steps), MLflow version 3 -> alias
+  `challenger` (production stays v1).
+- `phase@stream` now runs against Strimzi Kafka (`velura-kafka-kafka-bootstrap.streaming-data.svc:9092`);
+  the in-pod broker and `stream-kafka` PVC are gone. `simulation/stream/batch.py` waits for
+  topic leaders after recreating `app_events_replay`/`ato_alerts_cep` (RF=3, min.insync=2,
+  retention -1) and uses `sink.transactional-id-prefix=velura-ato-<run>`. Phase 2026-12-20:
+  30,000 events, 147 alerts, checkpoint restored, cross-restart takeover alerted.
+- `cloudflared-dataplatform` scaled to 2 replicas; outbox-shipper removed from
+  `k8s/streaming-data/flink-cep.yaml` and the overlay.
+- Memory: DataHub GMS/frontend, OpenSearch, DataHub Kafka, Strimzi Kafka and Schema Registry
+  JVM heaps capped (see gap register); nodes now AI1 86% / kubernet1 81%.
+- Legacy `velura-infra` interval 2m -> 10m via Velura-Angular PR #1403 (`wait: true` kept);
+  `velura-root` is suspended so the live object was patched to match.

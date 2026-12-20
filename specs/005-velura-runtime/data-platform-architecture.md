@@ -237,8 +237,8 @@ Definition of done for a data product (pipeline/topic/model):
   `ai-staging/ai-worker`, `video-studio/comfyui`) recorded in
   `~/.local/state/velura-platform/paused-workloads.json`.
 - **Reliability**: single-replica controllers self-heal via Deployment restart;
-  Kafka RF=3 tolerates one broker loss; MLflow/Airflow Postgres/DataHub PVCs
-  need backup (gap, see §8).
+  Kafka RF=3 tolerates one broker loss; databases, MLflow PVC and Vault are
+  backed up daily to S3 (`specs/005-velura-runtime/backup-restore.md`).
 
 ## 7. Flux fleet — per-project isolation
 
@@ -303,13 +303,14 @@ project instance likewise (all stored in the generated instance manifests).
 |---|---|---|
 | ~~Schema Registry image 404 (0 replicas)~~ **closed 2026-12-20** | — | 1 replica Running on signed mirror `ghcr.io/royal2005-coder/schema-registry:7.7.0`; 8 JSON schemas codified in `k8s/streaming-data/schemas/` and registered by Job `schema-registry-register`; DNS egress + `enableServiceLinks: false` fixes |
 | ~~KFP 7-step `train_fraud_model` gated~~ **closed 2026-12-20** | — | `velura_bank_fraud_train` runs natively on the lakehouse: `simulation/kfp/` (code + signed `banking-ml-train:1.0.0`), `scripts/kubeflow_ml_bootstrap.sh` (secrets `s3-credentials`/`feast-credentials`, `ghcr-pull`, `kubeflow-ml-ingress`); 2 runs Succeeded, MLflow `velura_bank_fraud_model` v1 production / v2 challenger |
-| No PVC/DB backup | data loss risk on node failure | Velero/K8up + S3 (or local-path snapshot script), Postgres dumps, Vault snapshot; add restore runbook |
-| Single Vault replica, manual unseal | secret delivery stops if pod dies | auto-unseal or second replica + documented break-glass |
-| Single Cloudflare tunnel connector | ingress single point | second `cloudflared` replica (cheap) |
-| Flink `phase@stream` still runs its in-pod broker | stream phase not yet exercised against Strimzi Kafka | point `simulation/stream/pod.yaml` at `velura-kafka-kafka-bootstrap.streaming-data.svc:9092` (Streams/Flink SQL with Schema Registry subjects); phase passes today with in-pod Kafka + checkpoint restore |
-| Outbox S3 shipper at 0 replicas | lakehouse ingest gap | enable once Kafka Connect / outbox contract is fixed (gold batch path already feeds ML) |
-| KFP pipeline not yet on a schedule | training is manual (`simulation/kfp/submit.sh`) | add a host systemd timer or KFP recurring run (weekly after batch, `label_as_of` = batch run date) + drift check |
-| Thin memory headroom (AI1 92%, kubernet1 82%) | new heavy projects will evict pods | add node or downscale; enforce quotas; keep paused-workloads list current |
+| ~~No PVC/DB backup~~ **closed 2026-12-20** | — | CronJobs `velura-sim/velura-backup` (daily 03:05: pg_dump sim/airflow/core-keycloak/core-velura, KFP MySQL dump, MinIO lakehouse mirror, manifest+SHA256), `data-platform/velura-backup-mlflow` (03:20: MLflow PVC tar.gz), `velura-vault/vault-snapshot-backup` (02:10: raft snapshot + inspect) using signed `velura-backup:1.1.0`, S3 `s3://bankops-delta/backups/velura/<stamp>/`, retention 7d; test jobs Complete; runbook `backup-restore.md` |
+| ~~Manual Vault unseal~~ **closed 2026-12-20** (1 replica remains) | — | CronJob `velura-vault/vault-unseal` every minute unseals only when `sealed=true` (key in `vault-custody` Secret, never in git; exits non-zero if Vault status unreadable); verified `vault sealed=False (no action)`. Single replica is still a restart-time dependency; break-glass in `continuity.md` |
+| ~~Single Cloudflare tunnel connector~~ **closed 2026-12-20** | — | `data-platform/cloudflared-dataplatform` runs 2/2 replicas (Cloudflare load-balances connectors); `k8s/data-platform/05-cloudflared-tunnel.yaml` |
+| ~~Flink `phase@stream` in-pod broker~~ **closed 2026-12-20** | — | `simulation/stream/pod.yaml` has only `flink` + `replay`; `run.sh`/`batch.py` default to `velura-kafka-kafka-bootstrap.streaming-data.svc:9092`, NetworkPolicy `stream-cep-egress`; topics `app_events_replay`/`ato_alerts_cep` recreated per run with RF=3/min.insync=2 and verified ISR 3/3. Phase 2026-12-20: 30,000 events, 147 CEP alerts (18 takeover / 83 blocked_takeover / 46 split_transfers), checkpoint `chk-3` restored, cross-restart takeover alerted, 0 session mismatches |
+| ~~Outbox S3 shipper at 0 replicas~~ **closed 2026-12-20** | — | Retired: no producer ever existed in `banking-core`; Deployment removed from `k8s/streaming-data/flink-cep.yaml`, overlay patch removed, GitOps test asserts it is absent. Gold batch + daily MinIO mirror cover the lakehouse |
+| ~~KFP pipeline not on a schedule~~ **closed 2026-12-20** | — | CronJob `kubeflow/velura-bank-fraud-train` weekly Mon 03:30 Asia/Ho_Chi_Minh (after batch 02:22 + bankops mirror 02:55), `concurrencyPolicy: Forbid`, deadline 900s; script from ConfigMap `kfp-pipeline-script` generated from `k8s/data-platform/kfp/pipeline_bank_fraud.py` (byte-identical to `simulation/kfp/`); submit container signed `velura-kfp-submit:1.0.1` (kfp 2.14.6 + kfp-kubernetes), ML steps `banking-ml-train:1.0.0`. Test job Succeeded, KFP run `070fb26d-…` 15/15 steps Succeeded, MLflow `velura_bank_fraud_model` v3 -> alias `challenger` (production stays v1) |
+| ~~Thin memory headroom~~ **mitigated 2026-12-20** | — | JVM heap caps applied: DataHub GMS `-Xms256m -Xmx512m` (384Mi/1Gi), frontend `-Xms128m -Xmx384m` (256Mi/768Mi), OpenSearch `-Xms384m -Xmx512m` (512Mi/1Gi), DataHub Kafka `-Xms256m -Xmx384m` (256Mi/640Mi); Strimzi Kafka 384Mi/768Mi `-Xms256m/-Xmx384m`; Schema Registry `-Xmx256m` 320Mi/512Mi. Nodes: AI1 86% (was 88-91%), kubernet1 81% (was 87-91%). Still thin: add a node before new heavy workloads |
+| Legacy `velura-infra` flaps `velura-production` every 2m | transient `False dependency` display only | PR #1403 (Velura-Angular `develop` -> `main`): `interval: 2m -> 10m` with `wait: true` kept (contract test); `velura-root` is suspended so the interval was patched on the live `velura-infra` too. Flap frequency cut 5x; root cause is the ~2-minute health-check pass over 124 legacy resources |
 
 ## 9. Related runbooks
 

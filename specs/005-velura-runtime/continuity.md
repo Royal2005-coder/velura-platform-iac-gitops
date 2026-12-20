@@ -29,17 +29,20 @@ Writes `~/.local/state/velura-observe/watchdog.json` (`ok`, `issues`) and logs o
 - Phase jobs are bounded (35 min timeout) and idempotent; the dashboard `metrics.json` only shows committed aggregates.
 
 ## Operator runbooks
-- Vault unseal (after reboot): on the workstation run `Velura-Vault.ps1 -Action Unseal`; custody file is DPAPI-encrypted at `%LOCALAPPDATA%\VeluraVault\vault-k3s.dpapi`.
-- Vault snapshot: `Velura-Vault.ps1 -Action Snapshot` (writes DPAPI snapshot next to custody).
+- Vault unseal: CronJob `velura-vault/vault-unseal` runs every minute and unseals only when `sealed=true` (key in `velura-vault/vault-custody` Secret, pushed from the DPAPI custody file). Break-glass: on the workstation run `Velura-Vault.ps1 -Action Unseal`; custody file is DPAPI-encrypted at `%LOCALAPPDATA%\VeluraVault\vault-k3s.dpapi`.
+- Vault snapshot: CronJob `velura-vault/vault-snapshot-backup` daily 02:10 -> `s3://bankops-delta/backups/velura/<stamp>/vault-raft.snap.gz` (manual `Velura-Vault.ps1 -Action Snapshot` still works for an off-cluster copy).
+- Backups: `velura-backup` (03:05), `velura-backup-mlflow` (03:20), `vault-snapshot-backup` (02:10); restore runbook `specs/005-velura-runtime/backup-restore.md`.
+- KFP weekly training: CronJob `kubeflow/velura-bank-fraud-train` Mon 03:30 Asia/Ho_Chi_Minh (after batch + bankops mirror); manual run `kubectl -n kubeflow create job --from=cronjob/velura-bank-fraud-train <name>`.
 - ExternalSecret refresh: annotate with `externalsecrets.external-secrets.io/force-sync=<epoch>`; all six should be `SecretSynced=True`.
 - Dashboard check: `https://bankops.royalai.dev/metrics.json` must match `127.0.0.1:18749/metrics.json`.
 
 ## Known residual risks / next work
-1. No scheduled PVC/PG backup yet (replay, pg, batch-delta, feast-data, bankops-seaweed, predictor-v021).
-2. Vault is a single replica with manual Shamir unseal; after host reboot it stays sealed until the operator unseals.
-3. Node memory headroom is thin (AI1 ~92% used, kubernet1 ~82%); the KFP pipeline runs with <=4Gi step limits, but new heavy workloads cannot be scheduled without adding a node or pausing more workloads.
+1. Backups cover databases (sim-pg, airflow-pg, core keycloak/velura), KFP MySQL, MLflow PVC, Vault raft snapshot and the MinIO lakehouse mirror; the local-path PVCs for replay/feast/bankops-seaweed/predictor are rebuilt from GitOps + those restores (no Velero/K8up snapshot). Runbook: `backup-restore.md`.
+2. Vault is still a single replica, but auto-unseal (every minute) removes the manual unseal after restarts; a replica loss still interrupts secret sync until the pod restarts.
+3. Node memory headroom improved after JVM heap caps (AI1 ~86%, kubernet1 ~81%; was 88-91% / 87-91%); still thin, add a node or pause workloads before new heavy projects.
 4. Alerts live only in watchdog JSON/journal; no Alertmanager rule or dashboard staleness badge yet.
-5. The KFP banking pipeline `velura_bank_fraud_train` is run manually (`simulation/kfp/submit.sh`); it is not yet on a schedule (see data-platform-architecture.md gap register).
+5. KFP training is scheduled weekly (CronJob `velura-bank-fraud-train`, Mon 03:30 Asia/Ho_Chi_Minh); `simulation/kfp/submit.sh` remains for ad-hoc runs.
+6. `velura-infra` (legacy, 124 resources, `wait: true`) reconciles every 10m (PR #1403, was 2m); its ~2-minute health-check pass still makes `velura-production` briefly show `False dependency`. `velura-root` is suspended, so `velura-infra`'s interval was also patched live.
 
 ## Data platform
 See `specs/005-velura-runtime/data-platform.md` for Airflow, MLflow, Kubeflow Pipelines and DataHub endpoints, SSO, tunnel and restore instructions.
