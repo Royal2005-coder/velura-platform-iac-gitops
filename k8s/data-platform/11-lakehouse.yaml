@@ -186,12 +186,13 @@ data:
     connector.name=iceberg
     iceberg.catalog.type=hive_metastore
     hive.metastore.uri=thrift://hive-metastore.data-platform.svc.cluster.local:9083
-    hive.s3.endpoint=http://s3-service.storage.svc.cluster.local:9000
-    hive.s3.path-style-access=true
-    hive.s3.aws-access-key=${ENV:S3_ACCESS_KEY}
-    hive.s3.aws-secret-key=${ENV:S3_SECRET_KEY}
-    hive.s3.ssl.enabled=false
-    hive.s3.region=us-east-1
+    fs.native-s3.enabled=true
+    s3.endpoint=http://s3-service.storage.svc.cluster.local:9000
+    s3.path-style-access=true
+    s3.aws-access-key=${ENV:S3_ACCESS_KEY}
+    s3.aws-secret-key=${ENV:S3_SECRET_KEY}
+    s3.ssl.enabled=false
+    s3.region=us-east-1
     iceberg.file-format=PARQUET
     iceberg.register-table-procedure.enabled=true
 ---
