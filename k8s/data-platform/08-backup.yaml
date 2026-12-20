@@ -112,10 +112,8 @@ metadata:
   namespace: velura-vault
 spec:
   podSelector:
-    matchExpressions:
-      - key: app
-        operator: In
-        values: [vault-backup, vault-unseal]
+    matchLabels:
+      velura-vault-client: "true"
   policyTypes: [Egress]
   egress:
     - to:
@@ -159,10 +157,8 @@ spec:
   ingress:
     - from:
         - podSelector:
-            matchExpressions:
-              - key: app
-                operator: In
-                values: [vault-backup, vault-unseal]
+            matchLabels:
+              velura-vault-client: "true"
       ports:
         - {port: 8200, protocol: TCP}
 ---
@@ -333,6 +329,7 @@ spec:
         metadata:
           labels:
             app: vault-backup
+            velura-vault-client: "true"
             app.kubernetes.io/part-of: velura-data-platform
         spec:
           restartPolicy: Never
@@ -414,6 +411,7 @@ spec:
         metadata:
           labels:
             app: vault-unseal
+            velura-vault-client: "true"
             app.kubernetes.io/part-of: velura-data-platform
         spec:
           restartPolicy: Never
