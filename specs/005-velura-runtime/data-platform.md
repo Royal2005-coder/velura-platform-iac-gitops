@@ -361,6 +361,54 @@ new-project onboarding steps and gap register.
 - `cloudflared-dataplatform` scaled to 2 replicas; outbox-shipper removed from
   `k8s/streaming-data/flink-cep.yaml` and the overlay.
 - Memory: DataHub GMS/frontend, OpenSearch, DataHub Kafka, Strimzi Kafka and Schema Registry
-  JVM heaps capped (see gap register); nodes now AI1 86% / kubernet1 81%.
+  JVM heaps capped (see gap register); after the duplicate-pod cleanup nodes are AI1 ~87-88% /
+  kubernet1 ~81-82%.
 - Legacy `velura-infra` interval 2m -> 10m via Velura-Angular PR #1403 (`wait: true` kept);
   `velura-root` is suspended so the live object was patched to match.
+
+## Duplicate/redundant pod audit (2026-12-20)
+
+Audit of early-banking workloads left over after centralizing on the data platform.
+Goal: remove duplicates / idle leftovers and reclaim node memory without breaking any
+simulation phase, serving path or data-platform service.
+
+### Removed / retired
+
+| Item | Where | What was wrong | Action |
+| --- | --- | --- | --- |
+| `batch-medallion` Deployment (191Mi, 24/7) | `velura-sim` | Simulation medallion Airflow harness that is only needed during the daily `velura-phase@batch` run (and KFP gold export); sat idle ~23h/day | Scaled to 0; `simulation/batch/run.sh` and `simulation/kfp/export_gold.sh` now scale it to 1 and `trap` back to 0 on exit. Verified: batch run `f3a64f27-8795-43fc-baf1-8fd5380e0da6` (16 tables) green, deployment 0/0 afterwards |
+| Old KFP Workflows `velura-bank-fraud-train-9cwmv/-j79nw/-pffdm/-vwcz7`, `velura-platform-probe-rs6bw` + 62 completed pods | `kubeflow` | Historical runs and their pods kept forever; latest Succeeded run `velura-bank-fraud-train-cfrts` kept | Deleted |
+| Completed Jobs (12 `b2b-leads`, 5 `velura-sim`, 2 `datahub`, 1 `streaming-data`, 2 `observability`, 1 `velura-vault`) and their pods | several | No TTL / history limits on unmanaged Jobs | Deleted; CronJob history limits patched on unmanaged CronJobs: `b2b-leads/*` 1/1, `velura-sim/replay` 1/1 + ttl 3600, `velura-sim/bankops-mirror` 1/1 + ttl 86400, `velura-sim/velura-backup` 2/2 |
+| PVC `velura-sim/stream-kafka` (768Mi) | `velura-sim` | Leftover of the old in-pod Kafka; no pod referenced it since the stream phase moved to Strimzi | Deleted |
+| DataHub heap trim (2nd pass) | `datahub`, `datahub` prerequisites | GMS/frontend/Kafka still over-provisioned after the first cap | GMS `-Xms192m -Xmx384m` 320Mi/896Mi, frontend `-Xms128m -Xmx256m` 192Mi/512Mi, DataHub Kafka `-Xms192m -Xmx256m` 192Mi/512Mi (HelmReleases v4, both True; GMS `/health` 200) |
+
+### Inspected and intentionally kept
+
+- `velura-sim/batch-medallion` image and PVCs stay — it is the medallion runner; only its
+  idle replicas are gone. `data-platform/airflow` (LocalExecutor, DAG `velura_bankops_health`)
+  is the real platform Airflow and stays running.
+- `velura-sim/pg`, `velura-sim/redis`: referenced by replay/Feast/KFP steps; separate from
+  `database/postgres` (core Keycloak/Velura) and `risk-hotpath/feast-redis`.
+- `risk-hotpath/*` (`auth-gateway`, `scoring-api`, `drift-api`, `feast-redis`,
+  `velura-scorer-champion/canary/shadow`) and `bankops-serving/card-fraud-predictor`: active
+  serving path (HTTPRoute canary/shadow, alert rules, `simulation/serving/control/verify.sh`).
+- `velura` namespace shop app (`velura-api`, `velura-admin`, `storefront`, `admin-erp`): real
+  traffic via `velura.royalai.dev` / `admin.royalai.dev`.
+- `b2b-leads` CronJobs: active lead-gen crons (career-heartbeat, reply-alert); only
+  `discovery-cron` was already suspended.
+- `observability/litellm`: referenced by `velura-api` (`LITELLM_API_KEY`), scrape config,
+  dashboards and alert rules.
+- `aiops-agents` bridges, `auth/keycloak` (live SSO for all subdomains).
+- `banking-core/apache-fineract`, `banking-core/keycloak` (legacy), `crawl4ai`,
+  `crawlee-worker`, `comfyui`: already 0 replicas.
+
+### Result
+
+- Nodes after cleanup: AI1 ~87-88% (12022Mi), kubernet1 ~81-82% (10802Mi), AWS ~70-75%.
+- All 19 Flux Kustomizations applied at `main@d84ae1d` (children True; `velura-fleet` /
+  `velura-production` are the aggregating parents and cycle through `Reconciliation in progress`).
+- DataHub HelmReleases `datahub` v4 and `prerequisites` v4 True; GMS `/health` 200.
+- All 9 data-platform/banking subdomains up: `airflow`, `mlflow`, `kubeflow`, `datahub`,
+  `clay`, `career`, `leads-grafana` -> 302 to `auth.royalai.dev`; `bankops` 200;
+  `auth` -> 302 `iam-admin`.
+- GitOps commit `d84ae1d` — CI `validate` and `validate-iac-gitops` both success.

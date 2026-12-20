@@ -39,7 +39,7 @@ Writes `~/.local/state/velura-observe/watchdog.json` (`ok`, `issues`) and logs o
 ## Known residual risks / next work
 1. Backups cover databases (sim-pg, airflow-pg, core keycloak/velura), KFP MySQL, MLflow PVC, Vault raft snapshot and the MinIO lakehouse mirror; the local-path PVCs for replay/feast/bankops-seaweed/predictor are rebuilt from GitOps + those restores (no Velero/K8up snapshot). Runbook: `backup-restore.md`.
 2. Vault is still a single replica, but auto-unseal (every minute) removes the manual unseal after restarts; a replica loss still interrupts secret sync until the pod restarts.
-3. Node memory headroom improved after JVM heap caps (AI1 ~86%, kubernet1 ~81%; was 88-91% / 87-91%); still thin, add a node or pause workloads before new heavy projects.
+3. Node memory headroom improved after JVM heap caps and the 2026-12-20 duplicate-pod cleanup (AI1 ~87-88%, kubernet1 ~81-82%; was 88-91% / 87-91%); still thin, add a node or pause workloads before new heavy projects. `velura-sim/batch-medallion` is 0 replicas when idle and only comes up during `phase@batch` / KFP export.
 4. Alerts live only in watchdog JSON/journal; no Alertmanager rule or dashboard staleness badge yet.
 5. KFP training is scheduled weekly (CronJob `velura-bank-fraud-train`, Mon 03:30 Asia/Ho_Chi_Minh); `simulation/kfp/submit.sh` remains for ad-hoc runs.
 6. `velura-infra` (legacy, 124 resources, `wait: true`) reconciles every 10m (PR #1403, was 2m); its ~2-minute health-check pass still makes `velura-production` briefly show `False dependency`. `velura-root` is suspended, so `velura-infra`'s interval was also patched live.
