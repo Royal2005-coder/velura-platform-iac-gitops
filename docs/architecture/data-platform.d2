@@ -1,139 +1,124 @@
-# Velura Data Platform — D2 source. Render: d2 --layout elk data-platform.d2 data-platform.svg
+# Velura data platform - D2 source
+# Render: d2 --layout elk d2/velura-data-platform.d2 out/velura.svg
 direction: down
 
-edge: {
-  style.stroke: "#60a5fa"
-  style.stroke-dash: 4
-}
-gitops: {
-  style.stroke: "#a78bfa"
-}
-streaming: {
-  style.stroke: "#38bdf8"
-}
-batch: {
-  style.stroke: "#f472b6"
-}
-serving: {
-  style.stroke: "#fb923c"
-}
-obs: {
-  style.stroke: "#34d399"
-}
-found: {
-  style.stroke: "#94a3b8"
-}
-gap: {
-  style.stroke: "#f87171"
-  style.stroke-dash: 3
-  style.font-color: "#fca5a5"
+title: Velura Data Platform - production architecture (2026-12-20) {
+  near: top-center
+  style.fill: transparent
+  style.border: 0
 }
 
-Edge_and_Access: {
-  cf: "Cloudflare Tunnel x2\ncloudflared-dataplatform"
-  oauth: "oauth2-proxy x7\nKeycloak OIDC role developer"
-  kc: "Keycloak\nauth.royalai.dev realm velura"
-  traefik: "Traefik / HTTPRoute\nin-cluster routing"
-}
-GitOps: {
-  repo: "GitHub velura-platform-iac-gitops\nIaC source of truth"
-  fluxsys: "flux-system\nfoundation controllers"
-  fluxdp: "flux-data-platform\nown GitRepository + controllers"
-  fluxbank: "flux-banking"
-  fluxaiops: "flux-aiops"
-  vault: "Vault + ESO\nClusterSecretStores per ns"
-  kyverno: "Kyverno\nnonroot + cosign verify"
-  guard: "Admission Guard (VAP)\nhost allowlist + ClusterIP only" { class: gap }
-}
-Streaming_backbone: {
-  kafka: "Strimzi Kafka KRaft\n3 nodes RF3 minISR2 7d"
-  topics: "KafkaTopic CRs x8\ntransactions enriched fraud alerts cases feast app ato dlq"
-  sr: "Schema Registry 7.7.0\n8 JSON schemas"
-  flink: "Flink CEP phase@stream\napp_events_replay -> ato.alerts.cep"
-  contracts: "Data Contracts generator\nYAML -> topics schemas DAGs dbt --check"
-  connect: "Kafka Connect Iceberg sink" { class: gap }
-}
-Batch_ML_Catalog: {
-  airflow: "Airflow 2.10.5\nDAG velura_bankops_health"
-  mlflow: "MLflow 2.19.0\nproduction=v1 challenger=v3"
-  kfp: "Kubeflow Pipelines 2.5.0\nvelura_bank_fraud_train 15 steps"
-  minio: "MinIO S3 lakehouse\ndelta/parquet"
-  medallion: "Batch medallion phase@batch\n16 tables"
-  trino: "Trino + Hive Metastore + dbt runtime\nGATED on RAM" { class: gap }
-  datahub: "DataHub v1.10 GMS+UI\nOpenSearch MySQL KRaft Kafka"
-  dhsync: "velura-datahub-sync CronJob 02:50\n17 datasets 26 edges 8 topics 1 model"
-  backup: "Backup CronJobs -> S3\nvelura-backup 03:05 mlflow 03:20 vault 02:10 7d"
-  dbt: "dbt project scaffold\nmodels on Trino CI-checked"
-}
-Serving_hot_path: {
-  core: "banking-core\nApache Fineract"
-  risk: "risk-hotpath\nauth-gateway scoring drift feast-redis"
-  scorers: "Scorers champion/canary/shadow\nHTTPRoute traffic split"
-  predictor: "bankops-serving\ncard-fraud-predictor"
-  aiops: "aiops-agents + litellm"
-  shop: "Velura shop app\nvelura-api storefront admin-erp"
-}
-Observability: {
-  vm: "VictoriaMetrics\n14d retention"
-  vmalert: "vmalert\nvelura-production 25 + velura-data-platform 3"
-  am: "Alertmanager\nemail velura-support"
-  loki: "Loki + Alloy"
-  grafana: "Grafana + BankOps\nleads-grafana bankops.royalai.dev"
-}
-Foundation: {
-  nodes: "k3s nodes\nkubernet1 ai1 aws"
-  vault2: "Vault single replica\nsnapshot + auto-unseal cron"
-  storage: "local-path PVC + S3\ns3://bankops-delta backups"
-  certmgr: "cert-manager"
+edge: L1 Edge & Access {
+  cf: Cloudflare Tunnel x2
+  oauth: oauth2-proxy x7
+  keycloak: Keycloak SSO
+  traefik: Traefik HTTPRoute
+  cf -> oauth -> keycloak
+  oauth -> traefik
 }
 
-cf -> oauth -> traefik
-kc -> oauth
-traefik -> datahub
-traefik -> airflow
-repo -> fluxsys
-repo -> fluxdp
-repo -> fluxbank
-repo -> fluxaiops
-fluxsys -> vault
-fluxsys -> kyverno
-fluxsys -> guard
-fluxdp -> kafka
-fluxdp -> airflow
-fluxdp -> datahub
-fluxdp -> dhsync
-fluxdp -> backup
-fluxbank -> core
-fluxbank -> risk
-core -> kafka: transactions
-kafka -> flink: app_events_replay
-flink -> kafka: ato.alerts.cep
-kafka -> risk: enriched + feast push
-kafka -> medallion
-medallion -> minio: gold tables
-minio -> kfp: train data
-kfp -> mlflow: model registry
-mlflow -> scorers: aliases
-scorers -> risk
-risk -> predictor
-contracts -> topics: KafkaTopic CRs
-contracts -> sr: subjects
-contracts -> dbt: sources
-contracts -> airflow: DAG manifest
+gitops: L2 GitOps & Governance {
+  repo: GitHub velura-platform-iac-gitops
+  fluxsys: Flux flux-system
+  fluxdp: Flux flux-data-platform (14 Kustomizations)
+  tenant: Tenant SA flux-data-platform (least privilege)
+  vault: Vault + ESO
+  kyverno: Kyverno cosign verify
+  guard: Admission Guard (4 VAP)
+  repo -> fluxsys -> fluxdp -> tenant
+  fluxsys -> vault
+  fluxsys -> kyverno
+  fluxsys -> guard
+}
+
+contracts: L3 DataOps Contracts {
+  style.fill: "#f5f3ff"
+  ctr: contracts/banking.yaml
+  gen: contracts.py --generate / --check CI
+  topics: generated kafka-topics.yaml (8 topics)
+  schemas: 8 JSON schemas
+  dbtsrc: generated dbt sources
+  ctr -> gen
+  gen -> topics
+  gen -> schemas
+  gen -> dbtsrc
+}
+
+streaming: L4 Streaming {
+  kafka: Strimzi Kafka KRaft 3 brokers RF3/minISR2
+  sr: Schema Registry 7.7.0
+  flink: Flink CEP
+  connect: Kafka Connect velura-iceberg-sink
+  sink: 7 IcebergSinkConnectors
+  kafka -> sr
+  kafka -> flink
+  kafka -> connect -> sink
+  flink -> kafka
+}
+
+lakehouse: L5 Lakehouse {
+  style.fill: "#eff6ff"
+  s3: SeaweedFS S3 s3://lakehouse
+  hms: Hive Metastore 3.1.3 + Postgres 16
+  trino: Trino 468 Iceberg catalog
+  dbt: dbt-trino CronJob velura-dbt-banking
+  boot: bootstrap CronJob
+  marts: analytics + analytics_banking_marts
+  hms -> s3
+  trino -> hms
+  trino -> s3
+  dbt -> trino
+  dbt -> marts
+  boot -> trino
+}
+
+ml: L6 Orchestration ML Catalog {
+  airflow: Airflow 2.10.5 + git-sync DAGs
+  mlflow: MLflow 2.19 + backup
+  kfp: KFP 2.5 + weekly fraud-train
+  datahub: DataHub v1.10 + sync CronJob
+  backup: Backup CronJobs to S3
+  airflow -> mlflow
+  kfp -> mlflow
+}
+
+serving: L7 Serving {
+  banking: banking-core
+  risk: risk-hotpath scorers champion/canary/shadow
+  bankops: bankops-serving
+  aiops: aiops-agents + litellm
+  shop: Velura shop
+}
+
+obs: L8 Observability {
+  vm: VictoriaMetrics
+  vmalert: vmalert foundation
+  vmdp: vmalert-data-platform (3 rules)
+  cmdp: ConfigMap velura-data-platform-alert-rules
+  am: Alertmanager
+  grafana: Grafana + Loki/Alloy
+  vm -> vmalert -> am
+  vm -> vmdp -> am
+  cmdp -> vmdp
+  grafana -> vm
+}
+
+found: L9 Foundation {
+  k3s: k3s nodes kubernet1 / ai1 / aws witness
+  psa: Pod Security restricted x5 namespaces
+  storage: local-path PVC + SeaweedFS
+  cert: cert-manager
+}
+
+# Cross-layer data flow
 topics -> kafka
-sr -> kafka
-dbt -> trino
-trino -> minio
-dhsync -> datahub: lineage metadata
-mlflow -> dhsync
-topics -> dhsync
-backup -> storage: S3
-mlflow -> backup
-vault2 -> backup
-minio -> backup
-nodes -> vm
-vm -> vmalert
-vmalert -> am
-loki -> grafana
-vm -> grafana
-vmalert -> datahub
+schemas -> sr
+dbtsrc -> dbt
+sink -> s3
+airflow -> trino
+connect -> s3
+risk -> kafka
+banking -> kafka
+aiops -> vm
+fluxdp -> cmdp: owns
+repo -> contracts: generates

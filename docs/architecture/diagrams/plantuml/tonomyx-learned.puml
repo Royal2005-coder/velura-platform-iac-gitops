@@ -1,0 +1,66 @@
+@startuml tonomyx ba-ailab reference architecture
+!theme plain
+title Reference architecture learned from tonomyx / ba-ailab (read-only)
+
+package "IaC & GitOps" {
+  [GitLab IaC repository] as GIT
+  [Terraform + K8s manifests] as TF
+  [Flux / Argo CD] as FLUX
+  [Policy guardrails] as POL
+}
+package "DataOps contracts" {
+  [Data contract YAML] as C
+  [Contract generator] as CG
+  [CI --check] as CI
+}
+package "Ingestion & Streaming" {
+  queue "Kafka" as K
+  [Schema Registry] as SR
+  [Kafka Connect] as FC
+  [Flink] as FL
+}
+package "Lakehouse" {
+  database "S3 / MinIO" as OBJ
+  database "Catalog" as CAT
+  database "Iceberg tables" as ICE
+  [Trino] as TR
+  [dbt] as DBT
+}
+package "Orchestration & ML" {
+  [Airflow] as AF
+  [MLflow] as MLF
+  [Kubeflow Pipelines] as KFP
+  [KServe] as KS
+}
+package "Governance & Observability" {
+  [Catalog & lineage] as DH
+  [Metrics/logs/alerts/SLOs] as OBS
+  [Vault + ESO] as SEC
+}
+
+TF --> GIT
+GIT --> FLUX
+POL --> FLUX
+C --> CG --> CI
+CG --> K
+CG --> SR
+CG --> FC
+CG --> DBT
+K --> SR
+K --> FC
+K --> FL
+FL --> K
+OBJ --> ICE
+CAT --> ICE
+ICE --> TR
+DBT --> TR
+TR --> DBT
+AF --> DBT
+AF --> KFP
+KFP --> MLF
+MLF --> KS
+TR --> DH
+ICE --> DH
+OBS --> Lakehouse
+SEC --> C
+@enduml

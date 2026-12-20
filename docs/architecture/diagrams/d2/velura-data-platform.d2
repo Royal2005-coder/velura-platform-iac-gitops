@@ -1,0 +1,124 @@
+# Velura data platform - D2 source
+# Render: d2 --layout elk d2/velura-data-platform.d2 out/velura.svg
+direction: down
+
+title: Velura Data Platform - production architecture (2026-12-20) {
+  near: top-center
+  style.fill: transparent
+  style.border: 0
+}
+
+edge: L1 Edge & Access {
+  cf: Cloudflare Tunnel x2
+  oauth: oauth2-proxy x7
+  keycloak: Keycloak SSO
+  traefik: Traefik HTTPRoute
+  cf -> oauth -> keycloak
+  oauth -> traefik
+}
+
+gitops: L2 GitOps & Governance {
+  repo: GitHub velura-platform-iac-gitops
+  fluxsys: Flux flux-system
+  fluxdp: Flux flux-data-platform (14 Kustomizations)
+  tenant: Tenant SA flux-data-platform (least privilege)
+  vault: Vault + ESO
+  kyverno: Kyverno cosign verify
+  guard: Admission Guard (4 VAP)
+  repo -> fluxsys -> fluxdp -> tenant
+  fluxsys -> vault
+  fluxsys -> kyverno
+  fluxsys -> guard
+}
+
+contracts: L3 DataOps Contracts {
+  style.fill: "#f5f3ff"
+  ctr: contracts/banking.yaml
+  gen: contracts.py --generate / --check CI
+  topics: generated kafka-topics.yaml (8 topics)
+  schemas: 8 JSON schemas
+  dbtsrc: generated dbt sources
+  ctr -> gen
+  gen -> topics
+  gen -> schemas
+  gen -> dbtsrc
+}
+
+streaming: L4 Streaming {
+  kafka: Strimzi Kafka KRaft 3 brokers RF3/minISR2
+  sr: Schema Registry 7.7.0
+  flink: Flink CEP
+  connect: Kafka Connect velura-iceberg-sink
+  sink: 7 IcebergSinkConnectors
+  kafka -> sr
+  kafka -> flink
+  kafka -> connect -> sink
+  flink -> kafka
+}
+
+lakehouse: L5 Lakehouse {
+  style.fill: "#eff6ff"
+  s3: SeaweedFS S3 s3://lakehouse
+  hms: Hive Metastore 3.1.3 + Postgres 16
+  trino: Trino 468 Iceberg catalog
+  dbt: dbt-trino CronJob velura-dbt-banking
+  boot: bootstrap CronJob
+  marts: analytics + analytics_banking_marts
+  hms -> s3
+  trino -> hms
+  trino -> s3
+  dbt -> trino
+  dbt -> marts
+  boot -> trino
+}
+
+ml: L6 Orchestration ML Catalog {
+  airflow: Airflow 2.10.5 + git-sync DAGs
+  mlflow: MLflow 2.19 + backup
+  kfp: KFP 2.5 + weekly fraud-train
+  datahub: DataHub v1.10 + sync CronJob
+  backup: Backup CronJobs to S3
+  airflow -> mlflow
+  kfp -> mlflow
+}
+
+serving: L7 Serving {
+  banking: banking-core
+  risk: risk-hotpath scorers champion/canary/shadow
+  bankops: bankops-serving
+  aiops: aiops-agents + litellm
+  shop: Velura shop
+}
+
+obs: L8 Observability {
+  vm: VictoriaMetrics
+  vmalert: vmalert foundation
+  vmdp: vmalert-data-platform (3 rules)
+  cmdp: ConfigMap velura-data-platform-alert-rules
+  am: Alertmanager
+  grafana: Grafana + Loki/Alloy
+  vm -> vmalert -> am
+  vm -> vmdp -> am
+  cmdp -> vmdp
+  grafana -> vm
+}
+
+found: L9 Foundation {
+  k3s: k3s nodes kubernet1 / ai1 / aws witness
+  psa: Pod Security restricted x5 namespaces
+  storage: local-path PVC + SeaweedFS
+  cert: cert-manager
+}
+
+# Cross-layer data flow
+topics -> kafka
+schemas -> sr
+dbtsrc -> dbt
+sink -> s3
+airflow -> trino
+connect -> s3
+risk -> kafka
+banking -> kafka
+aiops -> vm
+fluxdp -> cmdp: owns
+repo -> contracts: generates

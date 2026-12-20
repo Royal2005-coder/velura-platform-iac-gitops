@@ -1,0 +1,71 @@
+# Reference architecture learned from tonomyx / ba-ailab (read-only)
+direction: down
+title: tonomyx / ba-ailab reference architecture (patterns learned)
+
+iac: IaC & GitOps {
+  gitlab: GitLab IaC repository
+  tf: Terraform + Kubernetes manifests
+  reconciler: Flux / Argo CD
+  policy: Policy guardrails (OPA/Kyverno + admission)
+  gitlab -> reconciler
+  tf -> gitlab
+  policy -> reconciler
+}
+
+contracts: DataOps contracts {
+  c: Data contract YAML
+  cg: Contract generator (topics, schemas, sinks, DAGs)
+  ci: CI --check drift gate
+  c -> cg -> ci
+}
+
+streaming: Ingestion & Streaming {
+  k: Kafka cluster
+  sr: Schema Registry
+  fc: Kafka Connect connectors
+  fl: Flink / stream processing
+  k -> sr
+  k -> fc
+  k -> fl
+  fl -> k
+}
+
+lakehouse: Lakehouse {
+  obj: Object storage S3/MinIO
+  cat: Catalog Hive Metastore / REST
+  ice: Iceberg tables
+  tr: Trino
+  dbt: dbt transformations + tests
+  obj -> ice
+  cat -> ice
+  ice -> tr
+  dbt -> tr
+  tr -> dbt
+}
+
+ml: Orchestration & ML {
+  af: Airflow / workflow orchestrator
+  mlf: MLflow tracking/registry
+  kfp: Kubeflow Pipelines
+  ks: KServe / model serving
+  af -> dbt
+  af -> kfp
+  kfp -> mlf
+  mlf -> ks
+}
+
+gov: Governance & Observability {
+  dh: Catalog & lineage (DataHub/OpenMetadata)
+  obs: Metrics, logs, alert rules, SLOs
+  sec: Vault / secret manager + ESO
+}
+
+cg -> k
+cg -> sr
+cg -> fc
+cg -> dbt
+fc -> ice
+tr -> dh
+ice -> dh
+obs -> lakehouse
+sec -> contracts

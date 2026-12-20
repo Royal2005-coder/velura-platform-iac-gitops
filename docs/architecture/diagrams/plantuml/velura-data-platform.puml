@@ -1,0 +1,126 @@
+@startuml Velura Data Platform
+!theme plain
+title Velura Data Platform - production architecture (2026-12-20)
+skinparam componentStyle rectangle
+skinparam shadowing false
+
+package "L1 Edge & Access" #f1f5f9 {
+  [Cloudflare Tunnel x2] as CF
+  [oauth2-proxy x7] as O2P
+  [Keycloak SSO] as KC
+  [Traefik HTTPRoute] as TR
+}
+
+package "L2 GitOps & Governance" #eef2ff {
+  [GitHub velura-platform-iac-gitops] as GH
+  [Flux flux-system] as FSY
+  [Flux flux-data-platform (14 Kustomizations)] as FDP
+  [Tenant SA flux-data-platform] as TEN
+  [Vault + ESO] as VAULT
+  [Kyverno cosign verify] as KYV
+  [Admission Guard (4 VAP)] as VAP
+}
+
+package "L3 DataOps Contracts" #f5f3ff {
+  [contracts/banking.yaml] as CTR
+  [contracts.py --generate / --check CI] as GEN
+  [generated kafka-topics.yaml (8 topics)] as TOP
+  [8 JSON schemas] as SCH
+  [generated dbt sources] as DBTSRC
+}
+
+package "L4 Streaming" #ecfeff {
+  queue "Strimzi Kafka KRaft 3 brokers RF3" as KAFKA
+  [Schema Registry 7.7.0] as SR
+  [Flink CEP] as FLINK
+  [Kafka Connect velura-iceberg-sink] as CONNECT
+  [7 IcebergSinkConnectors] as SINK
+}
+
+package "L5 Lakehouse" #eff6ff {
+  database "SeaweedFS S3 s3://lakehouse" as S3
+  database "Hive Metastore 3.1.3 + Postgres 16" as HMS
+  [Trino 468 Iceberg hive_metastore] as TRINO
+  [dbt-trino CronJob velura-dbt-banking] as DBT
+  [bootstrap CronJob (9 tables)] as BOOT
+  database "analytics + analytics_banking_marts" as MART
+}
+
+package "L6 Orchestration ML Catalog" #f0fdf4 {
+  [Airflow 2.10.5 + git-sync DAGs] as AF
+  [MLflow 2.19 + backup] as MLF
+  [KFP 2.5 + weekly fraud-train] as KFP
+  [DataHub v1.10 + sync CronJob] as DH
+  [Backup CronJobs to S3] as BKP
+}
+
+package "L7 Serving" #fff7ed {
+  [banking-core] as BC
+  [risk-hotpath scorers] as RH
+  [bankops-serving] as BKO
+  [aiops-agents + litellm] as AIO
+  [Velura shop] as SHOP
+}
+
+package "L8 Observability" #fef2f2 {
+  database "VictoriaMetrics" as VM
+  [vmalert foundation] as VMAL
+  [vmalert-data-platform (3 rules)] as VMDP
+  [ConfigMap velura-data-platform-alert-rules] as CMDP
+  [Alertmanager] as AM
+  [Grafana + Loki/Alloy] as GRAF
+}
+
+package "L9 Foundation" #f8fafc {
+  [k3s nodes kubernet1 / ai1 / aws witness] as K3S
+  [Pod Security restricted x5 namespaces] as PSA
+  [local-path PVC + SeaweedFS] as PVC
+  [cert-manager] as CERT
+}
+
+CF --> O2P
+O2P --> KC
+O2P --> TR
+GH --> FSY
+FSY --> FDP
+FDP --> TEN
+FSY --> VAULT
+FSY --> KYV
+FSY --> VAP
+FDP ..> CMDP : owns
+CTR --> GEN
+GEN --> TOP
+GEN --> SCH
+GEN --> DBTSRC
+TOP --> KAFKA
+SCH --> SR
+DBTSRC --> DBT
+KAFKA --> SR
+KAFKA --> FLINK
+FLINK --> KAFKA
+KAFKA --> CONNECT
+CONNECT --> SINK
+SINK --> S3
+HMS --> S3
+TRINO --> HMS
+TRINO --> S3
+DBT --> TRINO
+DBT --> MART
+BOOT --> TRINO
+AF --> TRINO
+KFP --> MLF
+AF --> MLF
+BKP --> S3
+BC --> KAFKA
+RH --> KAFKA
+AIO --> VM
+VM --> VMAL
+VM --> VMDP
+CMDP --> VMDP
+VMAL --> AM
+VMDP --> AM
+GRAF --> VM
+K3S --> PSA
+K3S --> PVC
+
+@enduml

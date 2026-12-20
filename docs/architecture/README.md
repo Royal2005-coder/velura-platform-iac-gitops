@@ -1,48 +1,117 @@
-# Velura Data Platform — diagram-as-code sources
+# Velura Data Platform — architecture & diagram-as-code suite
 
-`velura-data-platform.html` is the primary deliverable: a self-contained interactive
-canvas (clickable nodes, animated data flow, gap overlay). It has no external
-dependencies and opens directly in any browser.
+`velura-data-platform.html` is the primary visual deliverable: a self-contained
+interactive canvas (clickable nodes, layer filters, animated data flow, gap
+overlay) with no external dependencies — open it directly in any browser.
 
-The sources below encode the same architecture in diagram-as-code formats for
-CI/docs/regeneration:
+The `diagrams/` directory holds the full diagram-as-code suite (every tool
+requested: Mermaid, D2, LikeC4, Excalidraw, Draw.io / Next AI Draw.io,
+PlantUML/C4, mingrammer `diagrams`, React Flow / xyflow) plus the comparison
+with the reference architecture learned from tonomyx / ba-ailab:
 
-- `data-platform.mmd` — Mermaid `architecture-beta` (renders in GitHub Markdown,
-  VS Code, mermaid.live; can be converted to Excalidraw via
-  `@excalidraw/mermaid-to-excalidraw`).
-- `data-platform.d2` — D2 (terrastruct/d2) for high-quality static SVG/PNG:
-  `d2 --layout elk data-platform.d2 data-platform.svg`.
-- `data-platform.py` — mingrammer/diagrams (Python) skeleton for a cloud/icon
-  style diagram (`pip install diagrams && python data-platform.py`).
-- `data-platform.puml` — PlantUML + C4-PlantUML style component diagram.
+| Tool | File | Purpose |
+| --- | --- | --- |
+| Interactive (self-contained) | `velura-data-platform.html` | Primary presentation canvas (offline, clickable) |
+| React Flow / xyflow | `diagrams/reactflow/index.html` | Live interactive canvas (React Flow v12 via CDN) |
+| Mermaid | `diagrams/mermaid/*.mmd` | GitHub/VS Code docs, `mermaid-to-excalidraw` input |
+| D2 | `diagrams/d2/*.d2` | High-quality static SVG/PNG (`d2 --layout elk`) |
+| LikeC4 | `diagrams/likec4/velura.c4` | C4 model-as-code + generated views |
+| Excalidraw | `diagrams/excalidraw/velura-data-platform.excalidraw` | Whiteboard-editable source |
+| Draw.io / Next AI Draw.io | `diagrams/drawio/velura-data-platform.drawio` | mxGraph XML (draw.io / diagrams.net) |
+| PlantUML / C4 | `diagrams/plantuml/*.puml` | Component/C4-style diagram |
+| mingrammer diagrams | `diagrams/mingrammer/generate.py` | Icon-style Python diagram generator |
+
+Legacy single-file sources `data-platform.{mmd,d2,puml,py}` are kept in sync as
+short entry points; the authoritative, expanded sources live under `diagrams/`.
 
 ## Reading the architecture
 
 | Layer | Components | Essence |
 | --- | --- | --- |
-| L1 Edge | Cloudflare Tunnel ×2, oauth2-proxy ×7, Keycloak, Traefik/HTTPRoute | One public entry, SSO role `developer`, no NodePort/LoadBalancer |
-| L2 GitOps | GitHub IaC repo, Flux fleet (system/data-platform/banking/aiops), Vault+ESO, Kyverno, Admission Guard | Git is the source of truth; each project has its own controllers |
-| L3 Streaming | Strimzi Kafka KRaft (3 nodes, RF3/minISR2), 8 KafkaTopic CRs, Schema Registry 7.7.0 (8 JSON schemas), Flink CEP, Data Contracts generator | Event backbone + contracts-as-code |
-| L4 Batch/ML/Catalog | Airflow 2.10.5, MLflow 2.19.0, Kubeflow Pipelines 2.5.0, MinIO, batch medallion, DataHub v1.10 + sync CronJob, backup CronJobs, dbt scaffold (Trino gated) | Batch, model lifecycle, catalog/lineage, recovery |
-| L5 Serving | banking-core, risk-hotpath, scorers champion/canary/shadow, bankops-serving, aiops-agents+litellm, Velura shop | Hot path fraud scoring and AIOps |
-| L6 Observability | VictoriaMetrics, vmalert (25 production + 3 data-platform rules), Alertmanager, Loki/Alloy, Grafana/BankOps, host timers | Metrics, alerts, logs, dashboards |
-| L7 Foundation | k3s nodes (kubernet1, ai1, aws), Vault, local-path PVC + S3, cert-manager | Capacity, secrets custody, storage, TLS |
+| L1 Edge | Cloudflare Tunnel ×2, oauth2-proxy ×7, Keycloak, Traefik/HTTPRoute | One public entry, SSO, no NodePort/LoadBalancer |
+| L2 GitOps | GitHub IaC repo, Flux fleet (system/data-platform/banking/aiops), Vault+ESO, Kyverno, Admission Guard (VAP) | Git is the source of truth; each project has its own controllers and least-privilege tenant SA |
+| L3 Contracts (DataOps) | `contracts/banking.yaml` → `contracts/generated/kafka-topics.yaml` (8 topics, 8 JSON schemas), generator + `--check` in CI, dbt sources generated | Contract is the single source: topic, schema, Iceberg sink and dbt source are generated and drift-checked |
+| L4 Streaming | Strimzi Kafka KRaft (3 brokers, RF3/minISR2), 8 KafkaTopic CRs, Schema Registry 7.7.0, Flink CEP, Kafka Connect `velura-iceberg-sink` + 7 IcebergSinkConnectors | Event backbone that lands directly into the lakehouse |
+| L5 Lakehouse | SeaweedFS S3 `s3://lakehouse`, Hive Metastore 3.1.3 + Postgres 16, Trino 468 (Iceberg `hive_metastore` catalog, native S3), dbt-trino 1.12 CronJob, bootstrap CronJob | Open table format + SQL federation + tested transformations on Trino |
+| L6 Orchestration/ML/Catalog | Airflow 2.10.5 (git-sync DAGs), MLflow 2.19 + backup, KFP 2.5 + weekly fraud-training CronJob, DataHub v1.10 + sync CronJob, backup CronJobs | Batch orchestration, model lifecycle, catalog/lineage, recovery |
+| L7 Serving | banking-core, risk-hotpath scorers champion/canary/shadow, bankops-serving, aiops-agents+litellm, Velura shop | Hot-path fraud scoring and AIOps |
+| L8 Observability | VictoriaMetrics, vmalert (foundation) + `vmalert-data-platform` (3 data-platform rules), Alertmanager, Loki/Alloy, Grafana/BankOps | Metrics, alerts owned by the producing project, logs, dashboards |
+| L9 Foundation | k3s nodes (kubernet1, ai1, aws witness), Vault, local-path PVC + S3, cert-manager, PSA restricted | Capacity, secrets custody, storage, TLS, pod hardening |
 
-## Status of previously open gaps (2026-12-20)
+## DataOps contract → Trino/dbt flow (the core of the platform)
 
-Closed in the IaC repo (`velura-platform-iac-gitops`):
+1. A contract in `contracts/banking.yaml` declares topic, schema, sink table and
+   dbt model metadata.
+2. `scripts/contracts.py --generate` writes `contracts/generated/kafka-topics.yaml`
+   and dbt sources; `--check` in CI fails if generated files drift from contracts.
+3. The `streaming-kafka` overlay attaches the generated KafkaTopic CRs; Strimzi
+   creates the 8 topics; Schema Registry registers the 8 JSON schemas.
+4. Kafka Connect (`velura-iceberg-sink`) runs 7 IcebergSinkConnectors (control
+   commits every 30s, worker `offset.flush.interval.ms=10s`) that commit events
+   into Iceberg tables in `lakehouse.banking` on SeaweedFS S3 via Hive Metastore.
+5. Trino exposes the `lakehouse` Iceberg catalog; the dbt-trino CronJob
+   `velura-dbt-banking` (git-sync + dbt `build`) builds staging and marts in
+   `lakehouse.analytics` / `lakehouse.analytics_banking_marts`.
+6. Verified live (2026-12-20): 3 test events produced to `velura.app.events`
+   were committed to `lakehouse.banking.app_events` and read back through Trino;
+   dbt build `PASS=5 ERROR=0`; marts `card_txn_daily`,
+   `fact_transaction_enriched` queryable; bootstrap seeded 9 banking tables.
 
-1. **Admission guard** — 4 ValidatingAdmissionPolicy + bindings in `k8s/policies/tenant-guard.yaml` (Ingress/HTTPRoute/Certificate host allowlist `*.royalai.dev`, Services must be ClusterIP); verified deny/allow with server dry-run.
-2. **Tenant RBAC** — ServiceAccount `flux-data-platform` + least-privilege ClusterRoles/RoleBindings in `k8s/flux-fleet/tenants/data-platform.yaml`; all data-platform Kustomizations run as this SA.
-3. **NetworkPolicy `datahub`** — `k8s/network-policies/datahub-netpol.yaml` (`datahub-allow-matrix`), verified catalog sync job still succeeds.
-4. **Pod Security labels** — `velura.io/guard: enforced` + restricted warn/audit on data-platform/datahub; `warn`/`audit` restricted labels added where pods are not yet compliant (enforce remains gated).
-5. **Secrets via ESO** — `airflow-secrets`, `ghcr-pull` (data-platform + datahub), `datahub-admin-credentials`, `alertmanager-config` synced from Vault kv `velura` through per-namespace ClusterSecretStores `velura-data-platform|datahub|observability` (`k8s/data-platform/10-external-secrets.yaml`, `helm-values/velura-vault/{configure,stores}.sh`). DataHub default `datahub:datahub` (JAAS `user.props`) disabled; native admin `datahub-admin@royalai.dev` holds Admin role, password only in Vault.
-6. **Per-component Kustomizations + DAG git-sync** — `velura-data-platform-{core,airflow,mlflow,kfp,backup,catalog,datahub-sync}`, `velura-kafka`, `velura-schema-registry`, `velura-streaming-operator` (`k8s/flux-fleet/syncs/data-platform.yaml`, overlays under `k8s/clusters/velura/overlays/`). DAGs live in `airflow/dags/*.py`; Airflow runs a `git-sync-dags` sidecar (v4.3, 60s period).
-8. **Alert rules** — data-platform group mirrored in `observability/alert-rules/velura-data-platform.yaml`, validated by `scripts/alert-rules/check.py` (CI) and unit-tested in `tests/test_alert_rules.py`.
+## Status of previously open items (closed 2026-12-20)
 
-Still open / intentionally gated:
+1. **Trino + Hive Metastore + runtime dbt** — deployed in `11-lakehouse.yaml` /
+   `12-dbt.yaml` / `13-lakehouse-bootstrap.yaml`; HMS S3A via ESO-templated
+   `hive-site.xml` (Vault-rendered secret), Trino native S3 filesystem, dbt
+   CronJob Complete `PASS=5 ERROR=0`.
+2. **Kafka Connect Iceberg sink** — KafkaConnect Ready + 7/7 connectors Ready;
+   end-to-end produce → Iceberg commit → Trino SELECT verified.
+3. **Contracts attached to overlay** — `contracts/generated/kafka-topics.yaml`
+   is included by `k8s/clusters/velura/overlays/streaming-kafka`; 8/8 topics
+   match the contract via `--verify-cluster`.
+4. **Pod Security `enforce: restricted`** — enabled on `data-platform`,
+   `datahub`, `kserve`, `kubeflow`, `velura-sim`; 0 non-compliant workload
+   templates across all five (verified live); `psa-workloads` overlay remediates
+   the two external workloads (KFP cache-deployer, velura-sim redis). Note:
+   these three ML namespaces deliberately do not carry `velura.io/guard:
+   enforced` because the tenant guard denies non-ClusterIP Services and kubeflow
+   needs the `mlflow` ExternalName alias.
+5. **Alert-rule ConfigMap owned by the data-platform repo** — new overlay
+   `observability-alert-rules` + Flux Kustomization `velura-observability-alert-rules`
+   renders `velura-data-platform-alert-rules` in `observability`; a dedicated
+   `vmalert-data-platform` Deployment (same datasource/notifier, own netpols)
+   evaluates the 3 rules and logs `group "velura-data-platform" started`.
+   The legacy copy of the same group inside the foundation `velura-alert-rules`
+   ConfigMap (owned by the old Velura-Angular repo) remains until that repo's
+   observability overlay is retired; identical labels make Alertmanager dedupe
+   the two evaluations.
 
-- **Trino + Hive Metastore + dbt runtime** (RAM-gated: nodes ~80-88% memory; dbt scaffold + generated sources ready in `dbt/`).
-- **Kafka Connect Iceberg sink** (topic CRs + contracts exist; sink deployment gated on memory).
-- Pod Security `enforce: restricted` for data-platform/datahub/kubeflow/kserve/velura-sim (current pods are not yet restricted-compliant; warn/audit labels only).
-- Alert rule ConfigMap is still rendered by the foundation observability overlay; the repo copy is tested in CI and should become the deployed source when the observability Kustomization is migrated.
+## Remaining known gaps / risks
+
+- **KFP runtime workflow pods under restricted PSA**: KFP system pods and the
+  weekly submit CronJob are compliant, but a live pipeline run (Argo workflow
+  pods generated from the compiled pipeline) has not yet been exercised after
+  enforcing `restricted` on `kubeflow`; the next weekly run (or a manual test
+  run) should confirm the pipeline step containers get a compliant
+  securityContext.
+- **Legacy duplicate alert group** in the foundation ConfigMap until
+  Velura-Angular's observability overlay is trimmed (see item 5 above).
+- **Kubeflow manifests are not in this repo**: only the PSA remediation overlay
+  for `cache-deployer-deployment` is owned here; a kubeflow reinstall with
+  upstream manifests would drop that patch and drift until Flux re-applies it.
+- **Single replicas** for Trino coordinator, Hive Metastore, Airflow and MLflow
+  (memory-constrained 2-node worker capacity: kubernet1 ~11.5/15 GiB used, ai1
+  ~10.6/16 GiB requests); kubernet1 had a transient load/OOM-pressure incident
+  on 2026-12-20 17:26–17:38 UTC (node NotReady ~10 min) which recovered on its
+  own and left airflow-postgres needing a pod restart.
+- **Zero-replica legacy workloads** left untouched (no resource usage):
+  `ai-staging/ai-worker`, `odoo-verify/*`, `velura-staging/*`,
+  `video-studio/comfyui`, `banking-core/apache-fineract|keycloak`,
+  `observability/dcgm-exporter`, `velura-sim/batch-medallion`.
+
+## Reference architecture learned from tonomyx / ba-ailab (read-only)
+
+`diagrams/README.md` compares the reference (GitLab IaC + Flux/Argo, data
+contracts, Kafka + Connect, Iceberg lakehouse, Trino + dbt, Airflow,
+MLflow/KFP/KServe, catalog/lineage, policy guardrails, tenant isolation) with
+what Velura implemented, what was intentionally adapted (GitHub + Flux, Vault,
+Strimzi KRaft, SeaweedFS S3, DataHub, KFP, k3s) and what remains.

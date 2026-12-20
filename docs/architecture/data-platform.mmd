@@ -1,101 +1,130 @@
-architecture-beta
-    group edge(cloud)[Edge & Access]
-    group gitops(server)[GitOps control plane]
-    group streaming(database)[Streaming backbone]
-    group batch(server)[Batch ML and Catalog]
-    group serving(server)[Serving and hot path]
-    group obs(server)[Observability]
-    group found(cloud)[Foundation]
+%% Velura data platform - current production architecture (2026-12-20)
+%% Renders in GitHub Markdown, VS Code, mermaid.live; input for mermaid-to-excalidraw.
+flowchart TB
+  subgraph L1["L1 Edge & Access"]
+    CF["Cloudflare Tunnel x2"]
+    O2P["oauth2-proxy x7"]
+    KC["Keycloak SSO"]
+    TR["Traefik HTTPRoute"]
+  end
 
-    service cf(cloud)[Cloudflare Tunnel] in edge
-    service oauth(server)[oauth2-proxy x7] in edge
-    service kc(server)[Keycloak] in edge
-    service traefik(server)[Traefik HTTPRoute] in edge
+  subgraph L2["L2 GitOps & Governance"]
+    GH["GitHub velura-platform-iac-gitops"]
+    FSY["Flux flux-system"]
+    FDP["Flux flux-data-platform (14 Kustomizations)"]
+    VAULT["Vault + ESO"]
+    KYV["Kyverno cosign verify"]
+    VAP["Admission Guard (4 VAP)"]
+    TEN["Tenant SA flux-data-platform (least privilege)"]
+  end
 
-    service repo(server)[IaC GitOps repo] in gitops
-    service fluxsys(server)[flux-system] in gitops
-    service fluxdp(server)[flux-data-platform] in gitops
-    service fluxbank(server)[flux-banking] in gitops
-    service fluxaiops(server)[flux-aiops] in gitops
-    service vault(server)[Vault + ESO] in gitops
-    service kyverno(server)[Kyverno] in gitops
-    service guard(server)[Admission Guard GAP] in gitops
+  subgraph L3["L3 DataOps Contracts"]
+    CTR["contracts/banking.yaml"]
+    GEN["contracts.py --generate / --check CI"]
+    TOP["generated kafka-topics.yaml (8 topics)"]
+    SCH["8 JSON schemas (Schema Registry)"]
+    DBTSRC["generated dbt sources"]
+  end
 
-    service kafka(database)[Strimzi Kafka KRaft] in streaming
-    service topics(database)[KafkaTopic CRs x8] in streaming
-    service sr(server)[Schema Registry 7.7.0] in streaming
-    service flink(server)[Flink CEP] in streaming
-    service contracts(server)[Data Contracts generator] in streaming
-    service connect(server)[Kafka Connect Iceberg GAP] in streaming
+  subgraph L4["L4 Streaming"]
+    KAFKA["Strimzi Kafka KRaft 3 brokers RF3/minISR2"]
+    SR["Schema Registry 7.7.0"]
+    FLINK["Flink CEP (ATO alerts)"]
+    CONNECT["Kafka Connect velura-iceberg-sink"]
+    SINK["7 IcebergSinkConnectors"]
+  end
 
-    service airflow(server)[Airflow 2.10.5] in batch
-    service mlflow(server)[MLflow 2.19.0] in batch
-    service kfp(server)[Kubeflow Pipelines 2.5.0] in batch
-    service minio(disk)[MinIO lakehouse] in batch
-    service medallion(server)[Batch medallion] in batch
-    service trino(server)[Trino Hive dbt GAP] in batch
-    service datahub(server)[DataHub v1.10] in batch
-    service dhsync(server)[velura-datahub-sync] in batch
-    service backup(disk)[Backup CronJobs S3] in batch
-    service dbt(server)[dbt scaffold] in batch
+  subgraph L5["L5 Lakehouse"]
+    S3["SeaweedFS S3 s3://lakehouse"]
+    HMS["Hive Metastore 3.1.3 + Postgres 16"]
+    TRINO["Trino 468 Iceberg catalog hive_metastore"]
+    DBT["dbt-trino 1.12 CronJob velura-dbt-banking"]
+    BOOT["bootstrap CronJob (9 banking tables)"]
+    MART["analytics + analytics_banking_marts"]
+  end
 
-    service core(server)[banking-core] in serving
-    service risk(server)[risk-hotpath] in serving
-    service scorers(server)[Scorers champion canary shadow] in serving
-    service predictor(server)[bankops-serving] in serving
-    service aiops(server)[aiops-agents litellm] in serving
+  subgraph L6["L6 Orchestration ML Catalog"]
+    AF["Airflow 2.10.5 + Postgres + git-sync DAGs"]
+    MLF["MLflow 2.19 + backup"]
+    KFP["KFP 2.5 + weekly fraud-train CronJob"]
+    DH["DataHub v1.10 GMS/frontend/OpenSearch/MySQL"]
+    DHB["DataHub sync CronJob"]
+    BKP["Backup CronJobs to S3"]
+  end
 
-    service vm(server)[VictoriaMetrics] in obs
-    service vmalert(server)[vmalert 28 rules] in obs
-    service am(server)[Alertmanager] in obs
-    service loki(server)[Loki Alloy] in obs
-    service grafana(server)[Grafana BankOps] in obs
+  subgraph L7["L7 Serving"]
+    BC["banking-core"]
+    RH["risk-hotpath scorers champion/canary/shadow"]
+    BKO["bankops-serving"]
+    AIO["aiops-agents + litellm"]
+    SHOP["Velura shop"]
+  end
 
-    service nodes(cloud)[k3s nodes] in found
-    service vault2(server)[Vault replica] in found
-    service storage(disk)[local-path PVC S3] in found
+  subgraph L8["L8 Observability"]
+    VM["VictoriaMetrics"]
+    VMAL["vmalert foundation (production rules)"]
+    VMDP["vmalert-data-platform (3 rules)"]
+    CMDP["ConfigMap velura-data-platform-alert-rules"]
+    AM["Alertmanager"]
+    GRAF["Grafana + Loki/Alloy"]
+  end
 
-    cf:R --> L:oauth
-    oauth:R --> L:traefik
-    kc:R --> L:oauth
-    traefik:B --> T:datahub
-    traefik:B --> T:airflow
+  subgraph L9["L9 Foundation"]
+    K3S["k3s nodes kubernet1 ai1 aws witness"]
+    PSA["Pod Security restricted: data-platform datahub kserve kubeflow velura-sim"]
+    PVC["local-path PVC + SeaweedFS"]
+    CERT["cert-manager"]
+  end
 
-    repo:R --> L:fluxsys
-    repo:R --> L:fluxdp
-    repo:R --> L:fluxbank
-    repo:R --> L:fluxaiops
-    fluxsys:R --> L:vault
-    fluxsys:R --> L:kyverno
-    fluxsys:R --> L:guard
-    fluxdp:B --> T:kafka
-    fluxdp:B --> T:airflow
-    fluxdp:B --> T:datahub
-    fluxdp:B --> T:backup
-    fluxbank:B --> T:core
-    fluxbank:B --> T:risk
+  CF --> O2P --> KC
+  O2P --> TR
+  GH --> FSY --> FDP
+  FDP --> TEN
+  FSY --> VAULT
+  FSY --> KYV
+  FSY --> VAP
+  CTR --> GEN
+  GEN --> TOP
+  GEN --> SCH
+  GEN --> DBTSRC
+  TOP --> KAFKA
+  SCH --> SR
+  DBTSRC --> DBT
+  KAFKA --> FLINK
+  KAFKA --> CONNECT
+  CONNECT --> SINK
+  FLINK --> KAFKA
+  SINK --> S3
+  HMS --> S3
+  TRINO --> HMS
+  TRINO --> S3
+  DBT --> TRINO
+  BOOT --> TRINO
+  DBT --> MART
+  AF --> TRINO
+  KFP --> MLF
+  AF --> MLF
+  DHB --> DH
+  BKP --> S3
+  RH --> KAFKA
+  BC --> KAFKA
+  AIO --> VM
+  VM --> VMAL
+  VM --> VMDP
+  CMDP --> VMDP
+  VMAL --> AM
+  VMDP --> AM
+  GRAF --> VM
+  K3S --> PSA
+  K3S --> PVC
+  K3S --> CERT
+  FDP -. owns .-> CMDP
 
-    core:R --> L:kafka
-    kafka:R --> L:flink
-    kafka:R --> L:risk
-    kafka:B --> T:medallion
-    medallion:R --> L:minio
-    minio:R --> L:kfp
-    kfp:R --> L:mlflow
-    mlflow:B --> T:scorers
-    scorers:L --> R:risk
-    contracts:R --> L:topics
-    contracts:R --> L:sr
-    contracts:R --> L:dbt
-    topics:B --> T:kafka
-    sr:B --> T:kafka
-    dbt:B --> T:trino
-    trino:B --> T:minio
-    dhsync:R --> L:datahub
-    backup:B --> T:storage
-
-    nodes:R --> L:vm
-    vm:R --> L:vmalert
-    vmalert:R --> L:am
-    loki:R --> L:grafana
-    vm:R --> L:grafana
+  classDef ok fill:#0f766e,stroke:#14b8a6,color:#ffffff
+  classDef contract fill:#7c3aed,stroke:#a78bfa,color:#ffffff
+  classDef store fill:#1d4ed8,stroke:#60a5fa,color:#ffffff
+  classDef edge fill:#334155,stroke:#94a3b8,color:#ffffff
+  class KAFKA,SR,CONNECT,SINK,TRINO,HMS,DBT,MART,S3,AF,MLF,KFP,DH,VM,VMAL,VMDP,AM,CMDP ok
+  class CTR,GEN,TOP,SCH,DBTSRC contract
+  class S3,HMS,VM store
+  class CF,O2P,KC,TR edge

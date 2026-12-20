@@ -1,0 +1,67 @@
+%% Reference architecture learned from tonomyx / ba-ailab (read-only source of patterns)
+flowchart TB
+  subgraph G1["IaC & GitOps"]
+    GIT["GitLab IaC repository"]
+    FLUX["Flux / Argo CD reconcilers"]
+    TF["Terraform + Kubernetes manifests"]
+    POL["Policy guardrails (OPA/Kyverno + admission)"]
+  end
+  subgraph G2["DataOps contracts"]
+    C["Data contract YAML"]
+    CG["Contract generator (topics, schemas, sinks, DAGs)"]
+    CI["CI --check drift gate"]
+  end
+  subgraph G3["Ingestion & Streaming"]
+    K["Kafka cluster"]
+    SR["Schema Registry"]
+    FC["Kafka Connect connectors"]
+    FL["Flink / stream processing"]
+  end
+  subgraph G4["Lakehouse"]
+    OBJ["Object storage S3/MinIO"]
+    CAT["Catalog Hive Metastore / REST"]
+    ICE["Iceberg tables"]
+    TR["Trino"]
+    DBT["dbt transformations + tests"]
+  end
+  subgraph G5["Orchestration & ML"]
+    AF["Airflow / workflow orchestrator"]
+    MLF["MLflow tracking/registry"]
+    KFP["Kubeflow Pipelines"]
+    KS["KServe / model serving"]
+  end
+  subgraph G6["Governance & Observability"]
+    DH["Catalog & lineage (DataHub/OpenMetadata)"]
+    OBS["Metrics, logs, alert rules, SLOs"]
+    SEC["Vault / secret manager + ESO"]
+  end
+
+  GIT --> FLUX
+  TF --> GIT
+  POL --> FLUX
+  C --> CG --> CI
+  CG --> K
+  CG --> SR
+  CG --> FC
+  CG --> DBT
+  K --> SR
+  K --> FC
+  K --> FL
+  FC --> ICE
+  FL --> K
+  OBJ --> ICE
+  CAT --> ICE
+  ICE --> TR
+  DBT --> TR
+  TR --> DBT
+  AF --> DBT
+  AF --> KFP
+  KFP --> MLF
+  MLF --> KS
+  TR --> DH
+  ICE --> DH
+  OBS --> G4
+  SEC --> G2
+
+  classDef ref fill:#1e293b,stroke:#64748b,color:#e2e8f0
+  class GIT,FLUX,TF,POL,C,CG,CI,K,SR,FC,FL,OBJ,CAT,ICE,TR,DBT,AF,MLF,KFP,KS,DH,OBS,SEC ref

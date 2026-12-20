@@ -1,104 +1,126 @@
-@startuml velura_data_platform_c4
-!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+@startuml Velura Data Platform
+!theme plain
+title Velura Data Platform - production architecture (2026-12-20)
+skinparam componentStyle rectangle
+skinparam shadowing false
 
-LAYOUT_WITH_LEGEND()
-title Velura Data Platform - C4 container view (cluster `velura`, GitOps velura-platform-iac-gitops)
-
-Person(user, "Analyst / Operator", "Uses Airflow, MLflow, DataHub, Grafana via https://*.royalai.dev (Keycloak SSO)")
-System_Boundary(edge, "Edge") {
-  Container(cf, "Cloudflare Tunnel", "cloudflared-dataplatform x2", "Ingress for *.royalai.dev")
-  Container(oauth, "oauth2-proxy", "Keycloak OIDC", "Edge SSO for every data-platform host")
+package "L1 Edge & Access" #f1f5f9 {
+  [Cloudflare Tunnel x2] as CF
+  [oauth2-proxy x7] as O2P
+  [Keycloak SSO] as KC
+  [Traefik HTTPRoute] as TR
 }
 
-System_Boundary(prod, "banking-core") {
-  Container(core, "banking-core", "Spring / outbox", "Emits bank transactions, alerts, cases")
+package "L2 GitOps & Governance" #eef2ff {
+  [GitHub velura-platform-iac-gitops] as GH
+  [Flux flux-system] as FSY
+  [Flux flux-data-platform (14 Kustomizations)] as FDP
+  [Tenant SA flux-data-platform] as TEN
+  [Vault + ESO] as VAULT
+  [Kyverno cosign verify] as KYV
+  [Admission Guard (4 VAP)] as VAP
 }
 
-System_Boundary(stream, "streaming-data (Kustomizations velura-kafka, velura-schema-registry)") {
-  ContainerDb(kafka, "Strimzi Kafka", "KRaft 3 brokers, RF3, minISR2", "8 KafkaTopic CRs: bank-transactions, fraud-alerts, dlq, ...")
-  Container(sr, "Schema Registry", "Confluent 7.7", "8 JSON schemas (subjects *-value)")
-  Container(cep, "Flink CEP", "Flink SQL job", "ATO alert correlation")
+package "L3 DataOps Contracts" #f5f3ff {
+  [contracts/banking.yaml] as CTR
+  [contracts.py --generate / --check CI] as GEN
+  [generated kafka-topics.yaml (8 topics)] as TOP
+  [8 JSON schemas] as SCH
+  [generated dbt sources] as DBTSRC
 }
 
-System_Boundary(dp, "data-platform (Kustomizations velura-data-platform-*)") {
-  Container(airflow, "Airflow 2.10.5", "webserver + scheduler, LocalExecutor", "Orchestrates bankops health, backup, training")
-  Container(gitsync, "git-sync-dags", "registry.k8s.io/git-sync v4.3", "Clones main; DAGs from airflow/dags/*.py")
-  ContainerDb(apg, "airflow-postgres", "PostgreSQL 16, PVC 2Gi", "Airflow metadata DB")
-  Container(mlflow, "MLflow 2.19", "tracking + model registry", "velura_bank_fraud_model")
-  Container(kfp, "KFP training CronJob", "velura-bank-fraud-train weekly", "Runs velura_bank_fraud_train pipeline")
-  Container(backup, "Backup CronJobs", "velura-backup-mlflow, velura-backup", "Artifacts + state snapshots")
+package "L4 Streaming" #ecfeff {
+  queue "Strimzi Kafka KRaft 3 brokers RF3" as KAFKA
+  [Schema Registry 7.7.0] as SR
+  [Flink CEP] as FLINK
+  [Kafka Connect velura-iceberg-sink] as CONNECT
+  [7 IcebergSinkConnectors] as SINK
 }
 
-System_Boundary(dh, "datahub (Kustomizations velura-data-platform-catalog, -datahub-sync)") {
-  Container(fe, "datahub-frontend-react", "DataHub 1.10.0", "UI; native admin account (JAAS disabled)")
-  Container(gms, "datahub-gms", "DataHub 1.10.0", "REST /aspects ingestProposal + GraphQL")
-  ContainerDb(os, "OpenSearch 2.19", "StatefulSet", "Search index (25 datasets, 1 mlmodel)")
-  ContainerDb(mysql, "MySQL 8.0", "metadata_aspect_v2", "Metadata aspect store")
-  ContainerDb(ikafka, "Internal Kafka 3.6", "prerequisites chart", "DataHub MCE/MAE")
-  Container(sync, "velura-datahub-sync", "Python 3.12, image 1.0.1", "Daily 02:50 + catalog phase trigger")
+package "L5 Lakehouse" #eff6ff {
+  database "SeaweedFS S3 s3://lakehouse" as S3
+  database "Hive Metastore 3.1.3 + Postgres 16" as HMS
+  [Trino 468 Iceberg hive_metastore] as TRINO
+  [dbt-trino CronJob velura-dbt-banking] as DBT
+  [bootstrap CronJob (9 tables)] as BOOT
+  database "analytics + analytics_banking_marts" as MART
 }
 
-System_Boundary(lake, "velura-sim (lakehouse)") {
-  ContainerDb(bronze, "Bronze Delta (7)", "pvc://velura-sim/batch-delta", "raw_* tables")
-  ContainerDb(silver, "Silver Delta (2)", "delta", "stg_customers, stg_transactions")
-  ContainerDb(gold, "Gold Delta (7)", "delta", "fact_transaction, feat_card_txn_stats_daily, label_transaction, dims")
-  Container(trino, "Trino + Hive Metastore", "SQL engine (RAM-gated)", "dbt-trino runtime; read-only role svc-mip-reader")
-  Container(dbt, "dbt-trino project", "dbt/", "stg_transactions, fact_transaction_enriched, card_txn_daily")
-  Container(superset, "Superset", "BI", "DASHBOARD_RBAC, svc-superset Trino role")
+package "L6 Orchestration ML Catalog" #f0fdf4 {
+  [Airflow 2.10.5 + git-sync DAGs] as AF
+  [MLflow 2.19 + backup] as MLF
+  [KFP 2.5 + weekly fraud-train] as KFP
+  [DataHub v1.10 + sync CronJob] as DH
+  [Backup CronJobs to S3] as BKP
 }
 
-System_Boundary(obs, "observability") {
-  Container(vmalert, "vmalert", "v1.104.0", "Group velura-data-platform (3 rules)")
-  Container(am, "Alertmanager", "v0.28.1", "email receiver velura-support")
-  Container(vm, "VictoriaMetrics + Loki + Grafana", "single-node", "Metrics 14d + logs + dashboards")
+package "L7 Serving" #fff7ed {
+  [banking-core] as BC
+  [risk-hotpath scorers] as RH
+  [bankops-serving] as BKO
+  [aiops-agents + litellm] as AIO
+  [Velura shop] as SHOP
 }
 
-System_Boundary(sec, "Vault + ESO") {
-  ContainerDb(vault, "Vault kv `velura`", "v2", "data-platform/*, datahub/*, observability/*")
-  Container(eso, "External Secrets Operator", "ClusterSecretStores velura-<ns>", "Syncs 5 ExternalSecrets into data-platform/datahub/observability")
+package "L8 Observability" #fef2f2 {
+  database "VictoriaMetrics" as VM
+  [vmalert foundation] as VMAL
+  [vmalert-data-platform (3 rules)] as VMDP
+  [ConfigMap velura-data-platform-alert-rules] as CMDP
+  [Alertmanager] as AM
+  [Grafana + Loki/Alloy] as GRAF
 }
 
-System_Boundary(ci, "DataOps (GitHub Actions)") {
-  Container(contracts, "contracts.py", "contracts/banking.yaml", "Generates KafkaTopic CRs, schema subjects, DAG/dataset manifests, dbt sources")
-  Container(checks, "data-platform-ci", "kustomize, kubeconform, terraform, --check", "Validates contracts, overlays, alert rules")
+package "L9 Foundation" #f8fafc {
+  [k3s nodes kubernet1 / ai1 / aws witness] as K3S
+  [Pod Security restricted x5 namespaces] as PSA
+  [local-path PVC + SeaweedFS] as PVC
+  [cert-manager] as CERT
 }
 
-Rel(user, cf, "HTTPS", "TLS")
-Rel(cf, oauth, "forwards")
-Rel(oauth, airflow, "UI")
-Rel(oauth, mlflow, "UI")
-Rel(oauth, fe, "UI")
-Rel(oauth, vm, "Grafana")
-Rel(core, kafka, "outbox events", "Kafka protocol")
-Rel(kafka, sr, "schema lookup")
-Rel(kafka, cep, "events")
-Rel(cep, kafka, "ato-alerts-cep, fraud-alerts")
-Rel(kafka, bronze, "medallion ingest")
-Rel(bronze, silver, "batch")
-Rel(silver, gold, "batch")
-Rel(gold, trino, "SQL")
-Rel(dbt, trino, "dbt models")
-Rel(trino, superset, "marts")
-Rel(gitsync, airflow, "DAG volume /opt/airflow/dags/current/airflow/dags")
-Rel(airflow, kfp, "triggers")
-Rel(kfp, mlflow, "runs, logs models")
-Rel(airflow, apg, "metadata")
-Rel(backup, mlflow, "backups")
-Rel(sync, gms, "ingestProposal (REST)", "25 datasets, 26 lineage edges, 8 topics, 1 model")
-Rel(gms, mysql, "aspects")
-Rel(gms, os, "search index")
-Rel(gms, ikafka, "events")
-Rel(fe, gms, "GraphQL /api/graphql")
-Rel(vmalert, am, "alerts")
-Rel(vmalert, vm, "queries")
-Rel(vault, eso, "kv read")
-Rel(eso, airflow, "airflow-secrets, ghcr-pull")
-Rel(eso, fe, "datahub-admin-credentials")
-Rel(eso, sync, "ghcr-pull")
-Rel(eso, am, "alertmanager-config")
-Rel(contracts, kafka, "KafkaTopic CRs")
-Rel(contracts, sr, "schema subjects")
-Rel(contracts, dbt, "sources.yml")
-Rel(checks, contracts, "validates --check")
+CF --> O2P
+O2P --> KC
+O2P --> TR
+GH --> FSY
+FSY --> FDP
+FDP --> TEN
+FSY --> VAULT
+FSY --> KYV
+FSY --> VAP
+FDP ..> CMDP : owns
+CTR --> GEN
+GEN --> TOP
+GEN --> SCH
+GEN --> DBTSRC
+TOP --> KAFKA
+SCH --> SR
+DBTSRC --> DBT
+KAFKA --> SR
+KAFKA --> FLINK
+FLINK --> KAFKA
+KAFKA --> CONNECT
+CONNECT --> SINK
+SINK --> S3
+HMS --> S3
+TRINO --> HMS
+TRINO --> S3
+DBT --> TRINO
+DBT --> MART
+BOOT --> TRINO
+AF --> TRINO
+KFP --> MLF
+AF --> MLF
+BKP --> S3
+BC --> KAFKA
+RH --> KAFKA
+AIO --> VM
+VM --> VMAL
+VM --> VMDP
+CMDP --> VMDP
+VMAL --> AM
+VMDP --> AM
+GRAF --> VM
+K3S --> PSA
+K3S --> PVC
 
 @enduml

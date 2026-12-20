@@ -1,0 +1,33 @@
+%% DataOps contract-to-warehouse flow actually implemented on Velura
+sequenceDiagram
+  autonumber
+  participant DEV as Data engineer
+  participant REPO as Git repo (contracts/)
+  participant CI as CI (contracts.py --check)
+  participant FLUX as Flux flux-data-platform
+  participant KAFKA as Strimzi Kafka + Schema Registry
+  participant CONN as Kafka Connect velura-iceberg-sink
+  participant HMS as Hive Metastore + Postgres
+  participant S3 as SeaweedFS S3 s3://lakehouse
+  participant TRINO as Trino 468 (Iceberg)
+  participant DBT as dbt-trino CronJob
+  participant MART as analytics_banking_marts
+
+  DEV->>REPO: edit contracts/banking.yaml (topic, schema, sink, dbt meta)
+  REPO->>CI: pull request
+  CI->>CI: contracts.py --generate then --check (fail on drift)
+  CI->>REPO: generated kafka-topics.yaml + dbt sources committed
+  REPO->>FLUX: merge to main
+  FLUX->>KAFKA: apply KafkaTopic CRs (streaming-kafka overlay)
+  KAFKA->>KAFKA: create 8 topics RF3/minISR2 + register 8 JSON schemas
+  FLUX->>CONN: apply KafkaConnect + 7 KafkaConnector CRs
+  KAFKA->>CONN: events (velura.app.events, bank.transactions, ...)
+  CONN->>HMS: Iceberg commit (control interval 30s, worker flush 10s)
+  CONN->>S3: write Parquet data + metadata files
+  FLUX->>DBT: CronJob git-sync + dbt build (Trino)
+  DBT->>TRINO: SQL models + tests (5 tests PASS)
+  TRINO->>HMS: resolve tables (hive_metastore catalog)
+  TRINO->>S3: native S3 filesystem read/write
+  TRINO-->>DBT: stg_transactions, card_txn_daily, fact_transaction_enriched
+  DBT->>MART: materialize marts in lakehouse
+  FLUX->>TRINO: bootstrap CronJob seeds 9 banking tables

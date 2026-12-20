@@ -1,0 +1,155 @@
+// LikeC4 model-as-code for the Velura data platform.
+// Render: npx likec4 start likec4  (or likec4 build -o out)
+specification {
+  element actor
+  element system
+  element container
+  element component
+  element database
+  element queue
+  element store
+}
+
+model {
+  engineer = actor 'Data Engineer / Analyst'
+  ops = actor 'Platform SRE'
+
+  velura = system 'Velura Data Platform' {
+    edge = container 'L1 Edge & Access' {
+      cf = component 'Cloudflare Tunnel x2'
+      oauth = component 'oauth2-proxy x7'
+      keycloak = component 'Keycloak SSO'
+      traefik = component 'Traefik HTTPRoute'
+    }
+
+    gitops = container 'L2 GitOps & Governance' {
+      repo = component 'GitHub velura-platform-iac-gitops'
+      fluxsys = component 'Flux flux-system'
+      fluxdp = component 'Flux flux-data-platform (14 Kustomizations)'
+      tenant = component 'Tenant SA flux-data-platform'
+      vault = component 'Vault + ESO'
+      kyverno = component 'Kyverno cosign verify'
+      guard = component 'Admission Guard (4 VAP)'
+    }
+
+    contracts = container 'L3 DataOps Contracts' {
+      ctr = component 'contracts/banking.yaml'
+      gen = component 'contracts.py --generate / --check'
+      topics = component 'generated kafka-topics.yaml (8 topics)'
+      schemas = component '8 JSON schemas'
+      dbtsrc = component 'generated dbt sources'
+    }
+
+    streaming = container 'L4 Streaming' {
+      kafka = queue 'Strimzi Kafka KRaft 3 brokers'
+      sr = component 'Schema Registry 7.7.0'
+      flink = component 'Flink CEP'
+      connect = component 'Kafka Connect velura-iceberg-sink'
+      sink = component '7 IcebergSinkConnectors'
+    }
+
+    lakehouse = container 'L5 Lakehouse' {
+      s3 = store 'SeaweedFS S3 s3://lakehouse'
+      hms = database 'Hive Metastore 3.1.3 + Postgres 16'
+      trino = component 'Trino 468 (Iceberg hive_metastore)'
+      dbt = component 'dbt-trino CronJob velura-dbt-banking'
+      boot = component 'bootstrap CronJob (9 tables)'
+      marts = store 'analytics + analytics_banking_marts'
+    }
+
+    ml = container 'L6 Orchestration ML Catalog' {
+      airflow = component 'Airflow 2.10.5 + git-sync DAGs'
+      mlflow = component 'MLflow 2.19 + backup'
+      kfp = component 'KFP 2.5 + weekly fraud-train'
+      datahub = component 'DataHub v1.10 + sync CronJob'
+      backup = component 'Backup CronJobs to S3'
+    }
+
+    serving = container 'L7 Serving' {
+      banking = component 'banking-core'
+      risk = component 'risk-hotpath scorers'
+      bankops = component 'bankops-serving'
+      aiops = component 'aiops-agents + litellm'
+      shop = component 'Velura shop'
+    }
+
+    obs = container 'L8 Observability' {
+      vm = database 'VictoriaMetrics'
+      vmalert = component 'vmalert foundation'
+      vmdp = component 'vmalert-data-platform (3 rules)'
+      cmdp = component 'ConfigMap velura-data-platform-alert-rules'
+      am = component 'Alertmanager'
+      grafana = component 'Grafana + Loki/Alloy'
+    }
+
+    found = container 'L9 Foundation' {
+      k3s = component 'k3s nodes kubernet1 ai1 aws witness'
+      psa = component 'Pod Security restricted x5 namespaces'
+      storage = store 'local-path PVC + SeaweedFS'
+      cert = component 'cert-manager'
+    }
+  }
+
+  engineer -> edge.traefik 'uses SSO dashboards'
+  ops -> obs.grafana 'SRE dashboards'
+
+  gitops.repo -> gitops.fluxsys
+  gitops.fluxsys -> gitops.fluxdp
+  gitops.fluxdp -> gitops.tenant
+  gitops.fluxsys -> gitops.vault
+  gitops.fluxsys -> gitops.kyverno
+  gitops.fluxsys -> gitops.guard
+  gitops.fluxdp -> obs.cmdp 'owns alert rules'
+
+  contracts.ctr -> contracts.gen
+  contracts.gen -> contracts.topics
+  contracts.gen -> contracts.schemas
+  contracts.gen -> contracts.dbtsrc
+  contracts.topics -> streaming.kafka
+  contracts.schemas -> streaming.sr
+  contracts.dbtsrc -> lakehouse.dbt
+
+  streaming.kafka -> streaming.sr
+  streaming.kafka -> streaming.flink
+  streaming.flink -> streaming.kafka
+  streaming.kafka -> streaming.connect
+  streaming.connect -> streaming.sink
+  streaming.sink -> lakehouse.s3
+
+  lakehouse.hms -> lakehouse.s3
+  lakehouse.trino -> lakehouse.hms
+  lakehouse.trino -> lakehouse.s3
+  lakehouse.dbt -> lakehouse.trino
+  lakehouse.dbt -> lakehouse.marts
+  lakehouse.boot -> lakehouse.trino
+  ml.airflow -> lakehouse.trino
+  ml.kfp -> ml.mlflow
+  ml.airflow -> ml.mlflow
+  ml.datahub -> lakehouse.trino 'syncs metadata'
+  ml.backup -> lakehouse.s3
+  serving.banking -> streaming.kafka
+  serving.risk -> streaming.kafka
+  serving.aiops -> obs.vm
+
+  obs.vm -> obs.vmalert
+  obs.vm -> obs.vmdp
+  obs.cmdp -> obs.vmdp
+  obs.vmalert -> obs.am
+  obs.vmdp -> obs.am
+  obs.grafana -> obs.vm
+}
+
+views {
+  view index {
+    title 'Velura Data Platform - system context'
+    include *
+  }
+  view dataops {
+    title 'DataOps contracts -> streaming -> lakehouse -> dbt'
+    include contracts.*, streaming.*, lakehouse.*, ml.airflow
+  }
+  view platform {
+    title 'GitOps, security and observability planes'
+    include gitops.*, obs.*, found.*, edge.*
+  }
+}
