@@ -1,0 +1,32 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "alert_id": {
+      "type": "string"
+    },
+    "assignee": {
+      "type": "string"
+    },
+    "case_id": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "transaction_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "case_id",
+    "alert_id",
+    "transaction_id",
+    "status",
+    "assignee",
+    "created_at"
+  ],
+  "type": "object"
+}

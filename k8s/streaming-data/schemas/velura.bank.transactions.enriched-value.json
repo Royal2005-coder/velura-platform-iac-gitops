@@ -1,0 +1,56 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "amount_vnd": {
+      "type": "integer"
+    },
+    "auth_id": {
+      "type": "string"
+    },
+    "auth_ts": {
+      "type": "string"
+    },
+    "card_id": {
+      "type": "string"
+    },
+    "channel": {
+      "type": "string"
+    },
+    "city": {
+      "type": "string"
+    },
+    "country": {
+      "type": "string"
+    },
+    "customer_id": {
+      "type": "string"
+    },
+    "is_ecom": {
+      "type": "boolean"
+    },
+    "merchant_id": {
+      "type": "string"
+    },
+    "received_ts": {
+      "type": "string"
+    },
+    "transaction_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "auth_id",
+    "transaction_id",
+    "card_id",
+    "customer_id",
+    "merchant_id",
+    "amount_vnd",
+    "channel",
+    "auth_ts",
+    "received_ts",
+    "city",
+    "country",
+    "is_ecom"
+  ],
+  "type": "object"
+}

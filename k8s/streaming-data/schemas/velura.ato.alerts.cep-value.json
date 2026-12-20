@@ -1,0 +1,32 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "amount_vnd": {
+      "type": "integer"
+    },
+    "first_ts": {
+      "type": "string"
+    },
+    "last_ts": {
+      "type": "string"
+    },
+    "pattern": {
+      "type": "string"
+    },
+    "payee_id": {
+      "type": "string"
+    },
+    "session_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id",
+    "pattern",
+    "first_ts",
+    "last_ts",
+    "payee_id",
+    "amount_vnd"
+  ],
+  "type": "object"
+}

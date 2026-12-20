@@ -5,7 +5,7 @@
 - [x] T05 bankops-delta, 846 files byte verified.
 - [x] T06 Reopened 16 Delta tables; idempotent repeat, 120275 unique transaction IDs and 357 positives.
 - [x] T07 Standard InferenceService card-fraud, private service, 450 predictions identical. Hourly parity at :11.
-- [ ] T08 KFP standalone v2.5.0 control plane Running in kubeflow namespace (15/15) and UI https://kubeflow.royalai.dev behind Keycloak SSO; 7-step API execution still gated on 6Gi training step headroom.
+- [x] T08 KFP standalone v2.5.0 control plane Running in kubeflow namespace (15/15) and UI https://kubeflow.royalai.dev behind Keycloak SSO; 7-step `velura_bank_fraud_train` pipeline unblocked and 2 runs Succeeded (signed `banking-ml-train:1.0.0`, secrets/ghcr-pull/netpol bootstrap, gold in MinIO), MLflow registry v1 production / v2 challenger.
 - [x] T09 DataHub v1.10.0 Running in datahub namespace (GMS, frontend-react, OpenSearch 2.19.5, KRaft Kafka, MySQL); UI https://datahub.royalai.dev behind Keycloak SSO.
 - [ ] T10 AWS dev pending SCP authorization and dev profile.
 - [x] T11a Private dashboard and Quick Tunnel per operator scope, HTTP 200, private path 404, POST 501.
@@ -13,4 +13,4 @@
 - [x] T11 Kafka streaming production (Strimzi KRaft 3 brokers, RF=3) + Terraform topic provisioning (8 topics) via Flux.
 - [x] T12 Flux CI/CD: data-platform + streaming Kustomizations, DataHub/Strimzi HelmReleases, GitHub Actions CI.
 - [x] T13 Flux fleet per project (isolated controllers/sources, no cross-project dependsOn) + data platform reference architecture blueprint.
-
+- [x] T14 Schema Registry live (1 replica, 8 JSON schemas as code + registration Job) and KFP 7-step banking pipeline Succeeded end-to-end; full banking simulation re-run green.

@@ -1,0 +1,44 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "amount_vnd": {
+      "type": "integer"
+    },
+    "customer_id": {
+      "type": "string"
+    },
+    "device_id": {
+      "type": "string"
+    },
+    "event_ts": {
+      "type": "string"
+    },
+    "event_type": {
+      "type": "string"
+    },
+    "payee_id": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "result": {
+      "type": "string"
+    },
+    "session_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id",
+    "customer_id",
+    "event_type",
+    "device_id",
+    "event_ts",
+    "amount_vnd",
+    "payee_id",
+    "result",
+    "reason"
+  ],
+  "type": "object"
+}

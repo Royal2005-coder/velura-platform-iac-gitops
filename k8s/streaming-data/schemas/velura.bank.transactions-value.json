@@ -1,0 +1,36 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "amount_vnd": {
+      "type": "integer"
+    },
+    "auth_id": {
+      "type": "string"
+    },
+    "auth_ts": {
+      "type": "string"
+    },
+    "card_id": {
+      "type": "string"
+    },
+    "channel": {
+      "type": "string"
+    },
+    "merchant_id": {
+      "type": "string"
+    },
+    "received_ts": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "auth_id",
+    "card_id",
+    "merchant_id",
+    "amount_vnd",
+    "channel",
+    "auth_ts",
+    "received_ts"
+  ],
+  "type": "object"
+}

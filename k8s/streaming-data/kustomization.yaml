@@ -3,5 +3,26 @@ kind: Kustomization
 resources:
   - kafka-cluster.yaml
   - schema-registry.yaml
+  - schema-registration-job.yaml
   - aws-emulator-host.yaml
   - flink-cep.yaml
+# Subject contracts live in ./schemas/<subject>.json (exported from the live registry);
+# the Job posts each one to /subjects/<subject>/versions with schemaType JSON.
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: schema-registry-schemas
+    namespace: streaming-data
+    files:
+      - schemas/velura.app.events-value.json
+      - schemas/velura.ato.alerts.cep-value.json
+      - schemas/velura.bank.transactions-value.json
+      - schemas/velura.bank.transactions.enriched-value.json
+      - schemas/velura.dlq-value.json
+      - schemas/velura.feast.online-push-value.json
+      - schemas/velura.fraud.alerts-value.json
+      - schemas/velura.fraud.cases-value.json
+  - name: schema-register-script
+    namespace: streaming-data
+    files:
+      - register-schema.sh

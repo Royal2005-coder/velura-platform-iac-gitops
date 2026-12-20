@@ -1,0 +1,24 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "error": {
+      "type": "string"
+    },
+    "failed_at": {
+      "type": "string"
+    },
+    "original_topic": {
+      "type": "string"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "original_topic",
+    "error",
+    "payload",
+    "failed_at"
+  ],
+  "type": "object"
+}

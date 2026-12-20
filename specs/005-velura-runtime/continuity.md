@@ -37,8 +37,9 @@ Writes `~/.local/state/velura-observe/watchdog.json` (`ok`, `issues`) and logs o
 ## Known residual risks / next work
 1. No scheduled PVC/PG backup yet (replay, pg, batch-delta, feast-data, bankops-seaweed, predictor-v021).
 2. Vault is a single replica with manual Shamir unseal; after host reboot it stays sealed until the operator unseals.
-3. Node memory headroom is thin (AI1 ~85% used, kubernet1 ~75%); KFP 6Gi step and DataHub GMS still cannot be scheduled.
+3. Node memory headroom is thin (AI1 ~92% used, kubernet1 ~82%); the KFP pipeline runs with <=4Gi step limits, but new heavy workloads cannot be scheduled without adding a node or pausing more workloads.
 4. Alerts live only in watchdog JSON/journal; no Alertmanager rule or dashboard staleness badge yet.
+5. The KFP banking pipeline `velura_bank_fraud_train` is run manually (`simulation/kfp/submit.sh`); it is not yet on a schedule (see data-platform-architecture.md gap register).
 
 ## Data platform
 See `specs/005-velura-runtime/data-platform.md` for Airflow, MLflow, Kubeflow Pipelines and DataHub endpoints, SSO, tunnel and restore instructions.

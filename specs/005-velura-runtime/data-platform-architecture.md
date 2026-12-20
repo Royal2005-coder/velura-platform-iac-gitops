@@ -301,14 +301,15 @@ project instance likewise (all stored in the generated instance manifests).
 
 | Gap | Impact | Next action |
 |---|---|---|
-| Schema Registry image 404 (0 replicas) | no enforced schema evolution | build/push `ghcr.io/royal2005-coder/schema-registry:7.7.0` (or switch to Apicurio), enable 1 replica, register topics |
-| KFP 7-step `train_fraud_model` gated | only probe pipeline runs end-to-end | provide private training image + kubeflow aliases (`lakehouse-s3`, `ml-db`, `redis`) + `s3-credentials`/`feast-credentials`, step memory ~6Gi |
+| ~~Schema Registry image 404 (0 replicas)~~ **closed 2026-12-20** | — | 1 replica Running on signed mirror `ghcr.io/royal2005-coder/schema-registry:7.7.0`; 8 JSON schemas codified in `k8s/streaming-data/schemas/` and registered by Job `schema-registry-register`; DNS egress + `enableServiceLinks: false` fixes |
+| ~~KFP 7-step `train_fraud_model` gated~~ **closed 2026-12-20** | — | `velura_bank_fraud_train` runs natively on the lakehouse: `simulation/kfp/` (code + signed `banking-ml-train:1.0.0`), `scripts/kubeflow_ml_bootstrap.sh` (secrets `s3-credentials`/`feast-credentials`, `ghcr-pull`, `kubeflow-ml-ingress`); 2 runs Succeeded, MLflow `velura_bank_fraud_model` v1 production / v2 challenger |
 | No PVC/DB backup | data loss risk on node failure | Velero/K8up + S3 (or local-path snapshot script), Postgres dumps, Vault snapshot; add restore runbook |
 | Single Vault replica, manual unseal | secret delivery stops if pod dies | auto-unseal or second replica + documented break-glass |
 | Single Cloudflare tunnel connector | ingress single point | second `cloudflared` replica (cheap) |
-| Flink `phase@stream` not re-run against new Kafka | unverified stream phase | re-run against `velura-kafka-kafka-bootstrap.streaming-data.svc:9092` |
-| Outbox S3 shipper at 0 replicas | lakehouse ingest gap | enable once schema registry/lakehouse contract is fixed |
-| Thin memory headroom (AI1 85%, kubernet1 77%) | new heavy projects will evict pods | add node or downscale; enforce quotas; keep paused-workloads list current |
+| Flink `phase@stream` still runs its in-pod broker | stream phase not yet exercised against Strimzi Kafka | point `simulation/stream/pod.yaml` at `velura-kafka-kafka-bootstrap.streaming-data.svc:9092` (Streams/Flink SQL with Schema Registry subjects); phase passes today with in-pod Kafka + checkpoint restore |
+| Outbox S3 shipper at 0 replicas | lakehouse ingest gap | enable once Kafka Connect / outbox contract is fixed (gold batch path already feeds ML) |
+| KFP pipeline not yet on a schedule | training is manual (`simulation/kfp/submit.sh`) | add a host systemd timer or KFP recurring run (weekly after batch, `label_as_of` = batch run date) + drift check |
+| Thin memory headroom (AI1 92%, kubernet1 82%) | new heavy projects will evict pods | add node or downscale; enforce quotas; keep paused-workloads list current |
 
 ## 9. Related runbooks
 
@@ -317,3 +318,7 @@ project instance likewise (all stored in the generated instance manifests).
 - `specs/005-velura-runtime/continuity.md` — simulation continuity, watchdog,
   training timers, Vault break-glass.
 - `specs/005-velura-runtime/tasks.md` / `checklist.md` — delivery status.
+- `simulation/kfp/README.md` — banking KFP pipeline (`velura_bank_fraud_train`),
+  ML image build/sign, gold upload, run and verification.
+- `scripts/kubeflow_ml_bootstrap.sh` — KFP secrets, `ghcr-pull` on
+  `pipeline-runner`, `velura-sim/kubeflow-ml-ingress` NetworkPolicy.

@@ -1,0 +1,24 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "entity_key": {
+      "type": "string"
+    },
+    "event_ts": {
+      "type": "string"
+    },
+    "feature_view": {
+      "type": "string"
+    },
+    "features": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "feature_view",
+    "entity_key",
+    "features",
+    "event_ts"
+  ],
+  "type": "object"
+}

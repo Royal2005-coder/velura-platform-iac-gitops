@@ -1,0 +1,65 @@
+# Registers the Velura topic JSON schemas (ConfigMap schema-registry-schemas, built by
+# kustomize from ./schemas/*.json) with the Schema Registry. Runs once on first reconcile;
+# after changing a schema delete this Job so Flux re-creates and re-runs it:
+#   kubectl -n streaming-data delete job schema-registry-register
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: schema-registry-register
+  namespace: streaming-data
+  labels:
+    app.kubernetes.io/part-of: velura
+    app.kubernetes.io/name: schema-registry-register
+    app.kubernetes.io/component: schema-registry
+spec:
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: velura
+        app.kubernetes.io/name: schema-registry-register
+        app.kubernetes.io/component: schema-registry
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: register
+          image: ghcr.io/royal2005-coder/schema-registry:7.7.0
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/bin/bash", "/scripts/register-schema.sh"]
+          env:
+            - name: SCHEMA_REGISTRY_URL
+              value: http://schema-registry.streaming-data.svc.cluster.local:8081
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: schemas
+              mountPath: /schemas
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: schema-register-script
+            defaultMode: 0555
+        - name: schemas
+          configMap:
+            name: schema-registry-schemas

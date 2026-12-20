@@ -1,0 +1,36 @@
+{
+  "additionalProperties": true,
+  "properties": {
+    "alert_id": {
+      "type": "string"
+    },
+    "card_id": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "rule": {
+      "type": "string"
+    },
+    "score": {
+      "type": "number"
+    },
+    "severity": {
+      "type": "string"
+    },
+    "transaction_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "alert_id",
+    "transaction_id",
+    "card_id",
+    "rule",
+    "score",
+    "severity",
+    "created_at"
+  ],
+  "type": "object"
+}

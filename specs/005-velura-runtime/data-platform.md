@@ -271,3 +271,65 @@ Reference architecture and design blueprint:
 KRaft, L4 batch/ML/catalog, L5 serving/hot path, L6 observability/AIOps,
 L7 platform foundation), standards, DataOps/MLOps/AIOps operating model,
 new-project onboarding steps and gap register.
+
+## Banking ML on the data platform: Schema Registry live + KFP 7-step pipeline (2026-12-20)
+
+### Schema Registry (streaming-data) — fixed and live
+- `k8s/streaming-data/schema-registry.yaml` now runs 1 replica on the
+  Kyverno-allowed, cosign-signed mirror `ghcr.io/royal2005-coder/schema-registry:7.7.0`
+  (Confluent Schema Registry 7.7.0, JSON `schemaType`, compatibility BACKWARD,
+  heap 128m/320m, requests 150m/384Mi, limits 500m/640Mi, probes `GET /subjects`).
+- Two root causes fixed: (1) NetworkPolicy `streaming-data-allow-matrix` had no
+  DNS egress — added kube-dns 53 UDP/TCP; (2) Kubernetes service links injected
+  `SCHEMA_REGISTRY_PORT=tcp://...` (Service name `schema-registry` matches the
+  env prefix) and Confluent's `configure` exits 1 on deprecated `*_PORT` — set
+  `enableServiceLinks: false` on the pod spec.
+- Verified: pod 1/1 Running, `GET /subjects` -> 8 subjects, `/config` ->
+  `{"compatibilityLevel":"BACKWARD"}`.
+- Contracts live in git: `k8s/streaming-data/schemas/<subject>.json` (8 JSON
+  Schemas, ids 1-8): `velura.bank.transactions-value`,
+  `velura.bank.transactions.enriched-value`, `velura.fraud.alerts-value`,
+  `velura.fraud.cases-value`, `velura.feast.online-push-value`,
+  `velura.app.events-value`, `velura.ato.alerts.cep-value`, `velura.dlq-value`.
+  Kustomize generates ConfigMap `schema-registry-schemas` and Job
+  `schema-registry-register` (`k8s/streaming-data/register-schema.sh`, same
+  signed image, idempotent POST to `/subjects/<subject>/versions`). After a
+  schema change: `kubectl -n streaming-data delete job schema-registry-register`
+  so Flux re-creates and re-runs it.
+
+### KFP 7-step banking pipeline `velura_bank_fraud_train` — unblocked and succeeded
+- Code in `simulation/kfp/` (`pipeline_bank_fraud.py`, `banking_ml/` library,
+  `Dockerfile`, `upload_gold.py`, `export_gold.sh`, `submit.sh`, `README.md`).
+- Image `ghcr.io/royal2005-coder/banking-ml-train:1.0.0` (python 3.12-slim +
+  pandas/pyarrow/boto3/scikit-learn/xgboost/mlflow-skinny/kfp/redis/psycopg2),
+  pushed to GHCR and cosign-signed; every step runs on it with
+  `install_kfp_package=False` (no pip at run time).
+- Prerequisites applied by `scripts/kubeflow_ml_bootstrap.sh` (idempotent):
+  secrets `s3-credentials` (access_key/secret_key from
+  `mlpipeline-minio-artifact`) and `feast-credentials` (ml_db_password/
+  redis_password from `velura-sim/replay-db`), `ghcr-pull` +
+  `imagePullSecrets` on SA `pipeline-runner`, NetworkPolicy
+  `velura-sim/kubeflow-ml-ingress` (kubeflow -> pg:5432, redis:6379).
+- Data path: gold layer exported from `velura-sim/batch-medallion` to
+  `s3://lakehouse/gold` in MinIO (bucket `lakehouse`, uploaded once per batch run
+  with `upload_gold.py`); steps exchange only S3 paths + the MLflow run id.
+- Steps (all Succeeded on 2 runs): `load-labels` (mature labels
+  `event_timestamp < label_as_of - 60d`, starts MLflow run) -> `get-training-data`
+  (point-in-time 20-feature contract `velura_bank_fraud_v1`; checks Redis online
+  store and Postgres feature DB) -> `validate-data` (9 quality gates) ->
+  `time-split` (train/valid/test with 60-day maturity gaps) -> `train`
+  (XGBoost, thresholds t_low/t_high on validation) -> `evaluate` (test metrics
+  vs the `production` model, promotion gate) -> `register` (MLflow Model
+  Registry `velura_bank_fraud_model`, alias challenger/production).
+- Reference run (2026-12-20, `label_as_of=2026-10-15`, KFP runs
+  `velura-bank-fraud-train-9cwmv` / `-vwcz7`): labels 94,556 (309 frauds),
+  training set 93,182 rows / 308 frauds, splits 40,877 / 12,464 / 15,072; test
+  PR-AUC 0.0111, ROC-AUC 0.5894, recall@1%FPR 0.0455, precision@t_high 0.0385,
+  decline rate 0.17%, step-up rate 0.96%; t_low 0.0201, t_high 0.0416.
+  Registry: v1 = `production`, v2 = `challenger` (same metrics — the gate
+  requires +0.005 PR-AUC over production, so the second run was not promoted).
+  Simulated labels are noisy (base rate 0.33%, PR-AUC ~3.4x lift); a 46-feature
+  experiment on the same gold tables gave the same ~0.01 PR-AUC, so the
+  20-feature contract is kept.
+- Re-run: `simulation/kfp/submit.sh` (compile + upload version + run; add
+  `--build` to rebuild/push/sign the image).
