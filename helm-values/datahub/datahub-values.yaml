@@ -78,3 +78,15 @@ datahubSystemUpdate:
     limits:
       cpu: 500m
       memory: 1200Mi
+  # Chart bug with metadata_service_authentication.enabled=false: the upgrade
+  # CLI's Spring config still resolves ${DATAHUB_SYSTEM_CLIENT_SECRET} (and the
+  # token service keys) and fails to start. Values are unused while auth is off.
+  extraEnvs:
+    - name: DATAHUB_SYSTEM_CLIENT_ID
+      value: "__datahub_system"
+    - name: DATAHUB_SYSTEM_CLIENT_SECRET
+      value: "auth-disabled"
+    - name: DATAHUB_TOKEN_SERVICE_SIGNING_KEY
+      value: "velura-auth-disabled-signing-key-00"
+    - name: DATAHUB_TOKEN_SERVICE_SALT
+      value: "velura-auth-disabled-salt-0000000000"
