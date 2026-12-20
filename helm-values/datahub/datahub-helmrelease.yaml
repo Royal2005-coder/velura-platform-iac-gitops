@@ -52,3 +52,121 @@ spec:
               - op: replace
                 path: /spec/template/spec/containers/0/env/0/value
                 value: "true"
+          # Pod Security `restricted`: seccomp + dropped capabilities for the
+          # GMS/frontend deployments and the upgrade CLI hook Jobs.
+          - target:
+              kind: Deployment
+              name: datahub-datahub-gms
+            patch: |-
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: datahub-datahub-gms
+              spec:
+                template:
+                  spec:
+                    securityContext:
+                      fsGroup: 1000
+                      runAsNonRoot: true
+                      runAsUser: 1000
+                      runAsGroup: 1000
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: datahub-gms
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          runAsNonRoot: true
+                          runAsUser: 1000
+                          runAsGroup: 1000
+                          capabilities:
+                            drop: ["ALL"]
+                          seccompProfile:
+                            type: RuntimeDefault
+          - target:
+              kind: Deployment
+              name: datahub-datahub-frontend
+            patch: |-
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: datahub-datahub-frontend
+              spec:
+                template:
+                  spec:
+                    securityContext:
+                      fsGroup: 1000
+                      runAsNonRoot: true
+                      runAsUser: 1000
+                      runAsGroup: 1000
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: datahub-frontend
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          runAsNonRoot: true
+                          runAsUser: 1000
+                          runAsGroup: 1000
+                          capabilities:
+                            drop: ["ALL"]
+                          seccompProfile:
+                            type: RuntimeDefault
+          - target:
+              kind: Job
+              name: datahub-system-update
+            patch: |-
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: datahub-system-update
+              spec:
+                template:
+                  spec:
+                    securityContext:
+                      fsGroup: 1000
+                      runAsNonRoot: true
+                      runAsUser: 1000
+                      runAsGroup: 1000
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: datahub-system-update-job
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          runAsNonRoot: true
+                          runAsUser: 1000
+                          runAsGroup: 1000
+                          capabilities:
+                            drop: ["ALL"]
+                          seccompProfile:
+                            type: RuntimeDefault
+          - target:
+              kind: Job
+              name: datahub-system-update-nonblk
+            patch: |-
+              apiVersion: batch/v1
+              kind: Job
+              metadata:
+                name: datahub-system-update-nonblk
+              spec:
+                template:
+                  spec:
+                    securityContext:
+                      fsGroup: 1000
+                      runAsNonRoot: true
+                      runAsUser: 1000
+                      runAsGroup: 1000
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: datahub-system-update-job
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          runAsNonRoot: true
+                          runAsUser: 1000
+                          runAsGroup: 1000
+                          capabilities:
+                            drop: ["ALL"]
+                          seccompProfile:
+                            type: RuntimeDefault

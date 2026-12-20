@@ -25,3 +25,107 @@ spec:
     - kind: ConfigMap
       name: datahub-prerequisites-values
       valuesKey: prerequisites-values.yaml
+  # Pod Security `restricted` patches for the Bitnami/OpenSearch subcharts:
+  # seccomp defaults, dropped capabilities, and a non-root no-op for the
+  # OpenSearch fsgroup-volume init container (the PVC is already owned by 1000).
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: StatefulSet
+              name: opensearch-cluster-master
+            patch: |-
+              apiVersion: apps/v1
+              kind: StatefulSet
+              metadata:
+                name: opensearch-cluster-master
+              spec:
+                template:
+                  spec:
+                    securityContext:
+                      fsGroup: 1000
+                      runAsUser: 1000
+                      runAsGroup: 1000
+                      runAsNonRoot: true
+                      seccompProfile:
+                        type: RuntimeDefault
+                    initContainers:
+                      - name: fsgroup-volume
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          runAsNonRoot: true
+                          runAsUser: 1000
+                          runAsGroup: 1000
+                          capabilities:
+                            drop: ["ALL"]
+                          seccompProfile:
+                            type: RuntimeDefault
+                        command: ["sh", "-c"]
+                        args: ["true"]
+                      - name: configfile
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          runAsNonRoot: true
+                          runAsUser: 1000
+                          runAsGroup: 1000
+                          capabilities:
+                            drop: ["ALL"]
+                          seccompProfile:
+                            type: RuntimeDefault
+                    containers:
+                      - name: opensearch
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          runAsNonRoot: true
+                          runAsUser: 1000
+                          runAsGroup: 1000
+                          capabilities:
+                            drop: ["ALL"]
+                          seccompProfile:
+                            type: RuntimeDefault
+          - target:
+              kind: StatefulSet
+              name: prerequisites-mysql
+            patch: |-
+              apiVersion: apps/v1
+              kind: StatefulSet
+              metadata:
+                name: prerequisites-mysql
+              spec:
+                template:
+                  spec:
+                    securityContext:
+                      fsGroup: 1001
+                      runAsNonRoot: true
+                      runAsUser: 1001
+                      runAsGroup: 1001
+                      seccompProfile:
+                        type: RuntimeDefault
+                    containers:
+                      - name: mysql
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          runAsNonRoot: true
+                          runAsUser: 1001
+                          runAsGroup: 1001
+                          capabilities:
+                            drop: ["ALL"]
+                          seccompProfile:
+                            type: RuntimeDefault
+          - target:
+              kind: StatefulSet
+              name: prerequisites-kafka-controller
+            patch: |-
+              apiVersion: apps/v1
+              kind: StatefulSet
+              metadata:
+                name: prerequisites-kafka-controller
+              spec:
+                template:
+                  spec:
+                    securityContext:
+                      fsGroup: 1001
+                      fsGroupChangePolicy: Always
+                      runAsNonRoot: true
+                      seccompProfile:
+                        type: RuntimeDefault
