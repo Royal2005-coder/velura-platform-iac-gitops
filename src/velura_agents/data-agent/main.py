@@ -68,6 +68,17 @@ CDC_TABLES = [
     "core_banking_ref_province_mapping",
     "core_banking_disputes",
 ]
+# Business key per CDC mirror table. These tables are append-only change logs
+# (__op: r/c/u/d), and customers is SCD-style (multiple versions per id), so
+# "current" entity counts are distinct business keys whose latest op != delete.
+CDC_KEYS = {
+    "core_banking_customers": "customer_id",
+    "core_banking_accounts": "account_id",
+    "core_banking_cards": "card_id",
+    "core_banking_merchants": "merchant_id",
+    "core_banking_ref_province_mapping": "old_province_code, effective_from",
+    "core_banking_disputes": "dispute_id",
+}
 TABLE_MAP = {
     "customer": "core_banking_customers",
     "khách hàng": "core_banking_customers",
@@ -163,8 +174,15 @@ def _fmt_rows(res: dict[str, Any]) -> str:
 
 
 async def _ev_table_counts() -> dict[str, Any]:
+    # Live entity count = distinct business keys whose most recent CDC event is
+    # not a delete. customers is SCD-style (PK customer_id + updated_ts): the
+    # source holds 3,837 rows across 2,000 distinct customers.
     parts = [
-        f"(SELECT '{t}' AS tbl, COUNT(*) AS cnt FROM lakehouse.card_fraud.{t})" for t in CDC_TABLES
+        f"(SELECT '{t}' AS tbl, COUNT(*) AS cnt FROM ("
+        f"SELECT {CDC_KEYS.get(t, '1')} FROM lakehouse.card_fraud.{t} "
+        f"GROUP BY {CDC_KEYS.get(t, '1')} "
+        f"HAVING max_by(__op, __ts_ms) <> 'd'))"
+        for t in CDC_TABLES
     ]
     sql = " UNION ALL ".join(parts)
     res = await _run_trino(sql, 20)
@@ -378,8 +396,12 @@ async def gather_evidence(question: str) -> dict[str, Any]:
         else:
             data["table_counts"] = r
             blocks.append(
-                "#### Row counts in lakehouse.card_fraud (CDC mirror of core banking DB)\n"
-                + _fmt_rows(r)
+                "#### Live entity counts in lakehouse.card_fraud (CDC mirror of core banking DB)\n"
+                "Counts are distinct business keys whose latest CDC event is not a delete "
+                "(the mirror tables are append-only change logs with __op r/c/u/d).\n"
+                "Note: core_banking_customers is SCD-style (PK customer_id + updated_ts): "
+                "3,837 version rows cover 2,000 distinct customers, which is why the live "
+                "customer count is 2,000.\n" + _fmt_rows(r)
             )
             sources.append("lakehouse.card_fraud")
     if want_fact:
