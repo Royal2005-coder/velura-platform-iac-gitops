@@ -57,8 +57,9 @@ spec:
             - {name: REST_ADVERTISED_HOST_NAME, value: "velura-debezium-connect.card-fraud.svc.cluster.local"}
             - {name: REST_PORT, value: "8083"}
             - {name: HEAP_OPTS, value: "-Xms128m -Xmx384m"}
-            - {name: CONFIG_PROVIDERS, value: "env"}
-            - {name: CONFIG_PROVIDERS_ENV_CLASS, value: "org.apache.kafka.common.config.provider.EnvVarConfigProvider"}
+            # Debezium entrypoint only maps CONNECT_* env vars into connect-distributed.properties
+            - {name: CONNECT_CONFIG_PROVIDERS, value: "env"}
+            - {name: CONNECT_CONFIG_PROVIDERS_ENV_CLASS, value: "org.apache.kafka.common.config.provider.EnvVarConfigProvider"}
             - name: CORE_DB_PASSWORD
               valueFrom: {secretKeyRef: {name: card-fraud-db-credentials, key: password}}
             - {name: HOME, value: /tmp}
