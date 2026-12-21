@@ -30,7 +30,7 @@ spec:
         - protocol: TCP
           port: 8095
   egress:
-    # Internal agentgateway & MCP servers
+    # Internal agentgateway, MCP servers, coordinator, data-agent, support-chat, qdrant
     - to:
         - podSelector: {}
       ports:
@@ -38,6 +38,10 @@ spec:
           port: 8080
         - protocol: TCP
           port: 8090
+        - protocol: TCP
+          port: 6333
+        - protocol: TCP
+          port: 6334
     # Observability read-only: Prometheus (9090), Coroot (8080), OTel (4317/4318), Vault (8200)
     - to:
         - namespaceSelector:
@@ -54,16 +58,30 @@ spec:
           port: 4318
         - protocol: TCP
           port: 8200
-    # Risk hotpath read-only: Drift API (8002) & Auth Gateway GET /v1/decisions/* (8010)
+    # Risk hotpath read-only: Scoring API (8000), Drift API (8002) & Auth Gateway GET /v1/decisions/* (8010)
     - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: risk-hotpath
       ports:
         - protocol: TCP
+          port: 8000
+        - protocol: TCP
           port: 8002
         - protocol: TCP
           port: 8010
+    # Data-platform query layer: Trino (8080), MLflow (5000), Feast (6566)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data-platform
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 5000
+        - protocol: TCP
+          port: 6566
     # Shared cluster LiteLLM gateway (observability/litellm:4000)
     - to:
         - namespaceSelector:

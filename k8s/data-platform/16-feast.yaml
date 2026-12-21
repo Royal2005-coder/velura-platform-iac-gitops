@@ -1,0 +1,198 @@
+# Feast feature store server for the card-fraud-platform project.
+# Serves online features from Redis (feast-redis in risk-hotpath) and keeps the
+# offline store + registry on the shared SeaweedFS S3 lakehouse bucket.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: feast-feature-repo
+  namespace: data-platform
+  labels:
+    app.kubernetes.io/part-of: velura-data-platform
+data:
+  feature_store.yaml: |
+    project: card_fraud
+    provider: local
+    registry: s3://lakehouse/feast/registry.db
+    online_store:
+      type: redis
+      connection_string: feast-redis.risk-hotpath.svc.cluster.local:6379
+    offline_store:
+      type: file
+      path: s3://lakehouse/feast/offline_store/
+    entity_key_serialization_version: 3
+  features.py: |
+    from datetime import timedelta
+    from feast import Entity, FeatureView, Field, FileSource
+    from feast.types import Float, Int64, String
+
+    card = Entity(name="card_id", join_keys=["card_id"])
+
+    card_stats_fv = FeatureView(
+        name="card_stats",
+        entities=["card_id"],
+        ttl=timedelta(hours=24),
+        schema=[
+            Field(name="txn_count_1h", dtype=Int64),
+            Field(name="txn_count_24h", dtype=Int64),
+            Field(name="amount_sum_1h", dtype=Float),
+            Field(name="amount_avg_7d", dtype=Float),
+            Field(name="distinct_merchants_1h", dtype=Int64),
+            Field(name="distinct_countries_24h", dtype=Int64),
+            Field(name="ecom_ratio_90d", dtype=Float),
+        ],
+        online=True,
+        source=FileSource(
+            name="card_stats_source",
+            path="s3://lakehouse/feast/card_stats.parquet",
+            timestamp_field="event_timestamp",
+        ),
+    )
+
+    card_profile_fv = FeatureView(
+        name="card_profile",
+        entities=["card_id"],
+        ttl=timedelta(days=7),
+        schema=[
+            Field(name="card_type", dtype=String),
+            Field(name="network", dtype=String),
+            Field(name="days_since_issue", dtype=Float),
+            Field(name="dispute_count_180d", dtype=Int64),
+        ],
+        online=True,
+        source=FileSource(
+            name="card_profile_source",
+            path="s3://lakehouse/feast/card_profile.parquet",
+            timestamp_field="event_timestamp",
+        ),
+    )
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: feast-server
+  namespace: data-platform
+  labels:
+    app: feast-server
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: feast-server}
+  template:
+    metadata:
+      labels: {app: feast-server}
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets: [{name: ghcr-pull}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: feast-server
+          image: feastdev/feature-server:0.40.0
+          args:
+            - feast
+            - server
+            - -h
+            - "0.0.0.0"
+            - -p
+            - "6566"
+          ports:
+            - {name: grpc, containerPort: 6566}
+          env:
+            - {name: FEAST_FEATURE_SERVER_CONFIG, value: /feature_repo/feature_store.yaml}
+            - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: s3-access-key}}}
+            - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: s3-secret-key}}}
+            - {name: AWS_DEFAULT_REGION, value: us-east-1}
+            - {name: S3_ENDPOINT_URL, value: "http://s3-service.storage.svc.cluster.local:9000"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            tcpSocket: {port: 6566}
+            periodSeconds: 10
+            initialDelaySeconds: 10
+          livenessProbe:
+            tcpSocket: {port: 6566}
+            periodSeconds: 30
+            initialDelaySeconds: 30
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          volumeMounts:
+            - {name: feature-repo, mountPath: /feature_repo}
+      volumes:
+        - name: feature-repo
+          configMap: {name: feast-feature-repo}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: feast-server
+  namespace: data-platform
+  labels:
+    app: feast-server
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  selector: {app: feast-server}
+  ports:
+    - {name: grpc, port: 6566, targetPort: 6566}
+---
+# Materialize offline feature Parquet files into Redis online store hourly.
+# In production this is driven by the Airflow DAG / dbt pipeline after the
+# lakehouse silver tables are refreshed.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: feast-materialize
+  namespace: data-platform
+  labels:
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  schedule: "0 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          automountServiceAccountToken: false
+          imagePullSecrets: [{name: ghcr-pull}]
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: materialize
+              image: feastdev/feature-server:0.40.0
+              command: ["python", "-c"]
+              args:
+                - |
+                  from feast import FeatureStore
+                  store = FeatureStore(repo_path='/feature_repo')
+                  store.materialize_incremental(24 * 60 * 60)
+                  print('Feast materialize_incremental complete')
+              env:
+                - {name: FEAST_FEATURE_SERVER_CONFIG, value: /feature_repo/feature_store.yaml}
+                - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: s3-access-key}}}
+                - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: lakehouse-secrets, key: s3-secret-key}}}
+                - {name: AWS_DEFAULT_REGION, value: us-east-1}
+                - {name: S3_ENDPOINT_URL, value: "http://s3-service.storage.svc.cluster.local:9000"}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 100m, memory: 256Mi}
+                limits: {cpu: 500m, memory: 512Mi}
+              volumeMounts:
+                - {name: feature-repo, mountPath: /feature_repo}
+          volumes:
+            - name: feature-repo
+              configMap: {name: feast-feature-repo}

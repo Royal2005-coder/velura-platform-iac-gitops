@@ -22,6 +22,9 @@ resources:
   - 11-lakehouse.yaml
   - 12-dbt.yaml
   - 13-lakehouse-bootstrap.yaml
+  # Feast feature store + JupyterLab notebooks for the card-fraud project.
+  - 16-feast.yaml
+  - 17-jupyter.yaml
 generatorOptions:
   disableNameSuffixHash: true
 configMapGenerator:

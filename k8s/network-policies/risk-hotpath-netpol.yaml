@@ -39,16 +39,26 @@ spec:
       ports:
         - protocol: TCP
           port: 6379
-    # AIOps Agents -> Read-only Drift API (8002) & Decision Audit (8010)
+    # AIOps Agents -> Scoring API (8000), Read-only Drift API (8002) & Decision Audit (8010)
     - from:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: aiops-agents
       ports:
         - protocol: TCP
+          port: 8000
+        - protocol: TCP
           port: 8002
         - protocol: TCP
           port: 8010
+    # Data-platform -> Feast Redis online store (6379)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data-platform
+      ports:
+        - protocol: TCP
+          port: 6379
     # Traefik Gateway (kube-system) -> KServe/ONNX scorer pods (8080)
     - from:
         - namespaceSelector:

@@ -198,3 +198,57 @@ alerts (takeover 18, blocked_takeover 83, split_transfers 46) with
 `LOG-END-OFFSET=30000`, `LAG=0`, and
 `ato_alerts_cep --from-beginning` returns real alert JSON. The Flink flow/job
 is registered in DataHub as `velura_ato_cep / ato_cep`.
+
+## Full platform completion (M1 close-out)
+
+The architecture diagram in `docs/projects/card-fraud-platform-overview.png` is
+now fully reflected in the Velura GitOps manifests:
+
+| Layer | Component | Manifest | Status |
+|-------|-----------|----------|--------|
+| Data | CDC (Debezium) | `k8s/card-fraud/*` | Live |
+| Data | Kafka + Schema Registry | `k8s/streaming-data/*` | Live |
+| Data | Iceberg lakehouse + Trino | `k8s/data-platform/11-lakehouse.yaml`, `13-lakehouse-bootstrap.yaml` | Live |
+| Data | dbt silver/gold | `k8s/data-platform/12-dbt.yaml` | Live |
+| Data | Airflow health DAG | `airflow/dags/card_fraud_cdc_health.py` | Live |
+| Data | **Feast feature store** | `k8s/data-platform/16-feast.yaml` | Added |
+| Data | **JupyterLab notebooks** | `k8s/data-platform/17-jupyter.yaml` | Added |
+| ML | MLflow registry | `k8s/data-platform/01-mlflow.yaml` | Live |
+| ML | Kubeflow training | `k8s/data-platform/07-kfp-train-schedule.yaml` | Live |
+| ML | KServe ONNX scorer (champion/shadow/canary) | `k8s/risk-hotpath/scorer-deployments.yaml` | Live |
+| ML | Fraud scoring API | `k8s/risk-hotpath/core-services.yaml` | Live |
+| ML | Drift API + decision journal | `k8s/risk-hotpath/core-services.yaml` | Live |
+| Agents | Agent gateway | `k8s/aiops-agents/agentops-services.yaml` | Live |
+| Agents | Read-only MCP tool server | `k8s/aiops-agents/agentops-services.yaml` | Live |
+| Agents | **Coordinator agent** | `k8s/aiops-agents/agent-platform.yaml` | Added |
+| Agents | **Data agent** | `k8s/aiops-agents/agent-platform.yaml` | Added |
+| Agents | **Support chat API** | `k8s/aiops-agents/agent-platform.yaml` | Added |
+| Agents | **Qdrant vector store** | `k8s/aiops-agents/agent-platform.yaml` | Added |
+
+### New agent platform services
+
+- **Coordinator** (`coordinator.aiops-agents:8080`) classifies support questions
+  into `data_query` or `knowledge` intent and calls either the data-agent or the
+  existing `velura-readonly-mcp` knowledge tool.
+- **Data Agent** (`data-agent.aiops-agents:8080`) answers data questions by
+  querying Trino (`lakehouse.card_fraud`), MLflow experiments, and the fraud
+  scoring API (`scoring-api.risk-hotpath:8000`).
+- **Support Chat** (`support-chat.aiops-agents:8080`) is the public-facing chat
+  endpoint for support staff; it forwards to the coordinator.
+- **Qdrant** (`qdrant.aiops-agents:6333`) provides the vector store for future
+  RAG over policy documents and runbooks.
+
+### Network policy updates
+
+- `k8s/network-policies/aiops-agents-netpol.yaml` now allows egress from
+  aiops-agents to the scoring API (8000), Trino (8080), MLflow (5000) and
+  Feast (6566), plus internal Qdrant ports (6333/6334).
+- `k8s/network-policies/risk-hotpath-netpol.yaml` now allows ingress from
+  data-platform to `feast-redis:6379` and from aiops-agents to
+  `scoring-api:8000`.
+
+### Source code & images
+
+Agent service source code lives under `src/velura_agents/` with Dockerfiles.
+Images are referenced as `ghcr.io/royal2005-coder/velura-{coordinator,data-agent,support-chat}:1.0.0`
+and must be built/pushed before Flux reconciles the aiops-agents overlay.

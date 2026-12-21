@@ -1,0 +1,261 @@
+# Additional agent-platform components for the card-fraud-platform project:
+# support chat API, coordinator agent, data agent, and Qdrant vector store.
+# These complement the existing agentgateway and velura-readonly-mcp.
+---
+# Qdrant vector store for RAG over policy documents and runbooks.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qdrant-data
+  namespace: aiops-agents
+  labels:
+    app.kubernetes.io/part-of: velura-aiops-agents
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qdrant
+  namespace: aiops-agents
+  labels:
+    app: qdrant
+    app.kubernetes.io/part-of: velura-aiops-agents
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: qdrant}
+  template:
+    metadata:
+      labels: {app: qdrant}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: qdrant
+          image: qdrant/qdrant:v1.9.4
+          ports:
+            - {name: http, containerPort: 6333}
+            - {name: grpc, containerPort: 6334}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 6333}
+            periodSeconds: 10
+            initialDelaySeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: 6333}
+            periodSeconds: 30
+            initialDelaySeconds: 30
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 1Gi}
+          volumeMounts:
+            - {name: data, mountPath: /qdrant/storage}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: qdrant-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant
+  namespace: aiops-agents
+  labels:
+    app: qdrant
+    app.kubernetes.io/part-of: velura-aiops-agents
+spec:
+  selector: {app: qdrant}
+  ports:
+    - {name: http, port: 6333, targetPort: 6333}
+    - {name: grpc, port: 6334, targetPort: 6334}
+---
+# Coordinator agent: receives requests from support-chat and routes to data-agent
+# or the existing readonly-mcp knowledge tool.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coordinator
+  namespace: aiops-agents
+  labels:
+    app: coordinator
+    app.kubernetes.io/part-of: velura-aiops-agents
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: coordinator}
+  template:
+    metadata:
+      labels: {app: coordinator}
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets: [{name: ghcr-pull}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: coordinator
+          image: ghcr.io/royal2005-coder/velura-coordinator:1.0.0
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: DATA_AGENT_URL, value: "http://data-agent.aiops-agents.svc.cluster.local:8080"}
+            - {name: MCP_SERVER_URL, value: "http://velura-readonly-mcp.aiops-agents.svc.cluster.local:8090"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: coordinator
+  namespace: aiops-agents
+  labels:
+    app: coordinator
+    app.kubernetes.io/part-of: velura-aiops-agents
+spec:
+  selector: {app: coordinator}
+  ports:
+    - {name: http, port: 8080, targetPort: 8080}
+---
+# Data agent: answers questions using Trino lakehouse, MLflow and scoring API.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-agent
+  namespace: aiops-agents
+  labels:
+    app: data-agent
+    app.kubernetes.io/part-of: velura-aiops-agents
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: data-agent}
+  template:
+    metadata:
+      labels: {app: data-agent}
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets: [{name: ghcr-pull}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: data-agent
+          image: ghcr.io/royal2005-coder/velura-data-agent:1.0.0
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: SCORING_API_URL, value: "http://scoring-api.risk-hotpath.svc.cluster.local:8000"}
+            - {name: MLFLOW_URL, value: "http://mlflow.data-platform.svc.cluster.local:5000"}
+            - {name: TRINO_HOST, value: "trino.data-platform.svc.cluster.local"}
+            - {name: TRINO_PORT, value: "8080"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: data-agent
+  namespace: aiops-agents
+  labels:
+    app: data-agent
+    app.kubernetes.io/part-of: velura-aiops-agents
+spec:
+  selector: {app: data-agent}
+  ports:
+    - {name: http, port: 8080, targetPort: 8080}
+---
+# Support chat API: public-facing chat endpoint for support staff.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: support-chat
+  namespace: aiops-agents
+  labels:
+    app: support-chat
+    app.kubernetes.io/part-of: velura-aiops-agents
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: support-chat}
+  template:
+    metadata:
+      labels: {app: support-chat}
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets: [{name: ghcr-pull}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: support-chat
+          image: ghcr.io/royal2005-coder/velura-support-chat:1.0.0
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: COORDINATOR_URL, value: "http://coordinator.aiops-agents.svc.cluster.local:8080"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: support-chat
+  namespace: aiops-agents
+  labels:
+    app: support-chat
+    app.kubernetes.io/part-of: velura-aiops-agents
+spec:
+  selector: {app: support-chat}
+  ports:
+    - {name: http, port: 8080, targetPort: 8080}

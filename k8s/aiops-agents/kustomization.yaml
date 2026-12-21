@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - rtx4060-llm-host.yaml
   - agentops-services.yaml
+  - agent-platform.yaml

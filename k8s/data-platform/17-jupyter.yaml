@@ -1,0 +1,113 @@
+# JupyterLab environment for data science exploration on the Velura data platform.
+# Pre-loaded with pyspark, feast, mlflow, trino and kafka clients.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jupyter-data
+  namespace: data-platform
+  labels:
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jupyter-notebooks
+  namespace: data-platform
+  labels:
+    app.kubernetes.io/part-of: velura-data-platform
+data:
+  01_card_fraud_exploration.ipynb: |
+    {
+     "cells": [
+      {"cell_type": "markdown", "metadata": {}, "source": ["# Card Fraud Platform Exploration\n", "Query lakehouse, MLflow and Kafka from Jupyter."]},
+      {"cell_type": "code", "execution_count": null, "metadata": {}, "outputs": [], "source": ["import pandas as pd\n", "import trino\n", "conn = trino.dbapi.connect(host='trino.data-platform.svc.cluster.local', port=8080, user='jupyter')\n", "pd.read_sql('SELECT * FROM lakehouse.card_fraud.core_banking_customers LIMIT 5', conn)"]},
+      {"cell_type": "code", "execution_count": null, "metadata": {}, "outputs": [], "source": ["import mlflow\n", "mlflow.set_tracking_uri('http://mlflow.data-platform.svc.cluster.local:5000')\n", "print(mlflow.search_experiments())"]},
+      {"cell_type": "code", "execution_count": null, "metadata": {}, "outputs": [], "source": ["from kafka import KafkaConsumer\n", "consumer = KafkaConsumer('velura.cdc.core-banking.public.customers', bootstrap_servers=['kafka-brokers.streaming-data.svc.cluster.local:9092'], consumer_timeout_ms=5000)\n", "for msg in consumer:\n", "    print(msg.value)\n", "    break"]},
+      {"cell_type": "code", "execution_count": null, "metadata": {}, "outputs": [], "source": ["from feast import FeatureStore\n", "store = FeatureStore(repo_path='/tmp/feature_repo')\n", "# Copy /feature_repo to /tmp/feature_repo to allow Feast to write registry"]},
+     ],
+     "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}},
+     "nbformat": 4,
+     "nbformat_minor": 4
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jupyter
+  namespace: data-platform
+  labels:
+    app: jupyter
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: jupyter}
+  template:
+    metadata:
+      labels: {app: jupyter}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 100
+        fsGroup: 100
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: jupyter
+          image: jupyter/all-spark-notebook:python-3.11
+          command:
+            - start-notebook.sh
+            - --NotebookApp.token=''
+            - --NotebookApp.password=''
+          ports:
+            - {name: http, containerPort: 8888}
+          env:
+            - {name: JUPYTER_ENABLE_LAB, value: "yes"}
+            - {name: MLFLOW_TRACKING_URI, value: "http://mlflow.data-platform.svc.cluster.local:5000"}
+            - {name: TRINO_HOST, value: "trino.data-platform.svc.cluster.local"}
+            - {name: KAFKA_BROKERS, value: "kafka-brokers.streaming-data.svc.cluster.local:9092"}
+            - {name: FEAST_SERVER, value: "feast-server.data-platform.svc.cluster.local:6566"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /api, port: 8888}
+            periodSeconds: 10
+            initialDelaySeconds: 10
+          livenessProbe:
+            httpGet: {path: /api, port: 8888}
+            periodSeconds: 30
+            initialDelaySeconds: 30
+          resources:
+            requests: {cpu: 200m, memory: 1Gi}
+            limits: {cpu: "2", memory: 4Gi}
+          volumeMounts:
+            - {name: data, mountPath: /home/jovyan/work}
+            - {name: notebooks, mountPath: /home/jovyan/notebooks}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: jupyter-data}
+        - name: notebooks
+          configMap: {name: jupyter-notebooks}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jupyter
+  namespace: data-platform
+  labels:
+    app: jupyter
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  selector: {app: jupyter}
+  ports:
+    - {name: http, port: 8888, targetPort: 8888}
