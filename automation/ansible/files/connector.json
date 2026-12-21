@@ -14,7 +14,7 @@
   "publication.name": "velura_core_banking_pub",
   "publication.autocreate.mode": "filtered",
   "snapshot.mode": "initial",
-  "snapshot.locking.mode": "minimal",
+  "snapshot.locking.mode": "none",
   "tombstones.on.delete": "false",
   "include.schema.changes": "false",
   "decimal.handling.mode": "string",
