@@ -545,9 +545,9 @@ topics and the MLflow registry.
 
 ## DataHub catalog sync (2026-12-21)
 
-`velura-datahub-sync` image `1.0.5` is the single catalog publisher for the
-banking platform. It registers 10 data platforms (velura, kafka, mlflow,
-trino, hive, s3, dbt, airflow, git, spark) and publishes the 17 lakehouse
+`velura-datahub-sync` image `1.0.7` is the single catalog publisher for the
+banking platform. It registers 11 data platforms (velura, kafka, mlflow, trino, hive, s3,
+dbt, airflow, git, spark, flink) and publishes the 17 lakehouse
 datasets + 26 lineage edges, 14 Kafka topics, the MLflow model, the Airflow
 DAG/task with CDC inputs, the dbt staging model with lineage, the GitOps
 repository and the S3 container.
@@ -556,10 +556,13 @@ DataHub runs with `METADATA_SERVICE_AUTH_ENABLED=false` (SSO is enforced at
 the oauth2-proxy edge), so the UI actor is `urn:li:corpuser:__datahub_system`;
 without ownership on that actor the "Your Assets" page appears empty even
 though global search has data. The `admin` corpuser is also an owner.
-A 1.0.5 sync reports `project_assets: 12`, `platforms: 10`, `flows: 1`,
-`jobs: 1`, `tags: 1`, `containers: 1`, `dbt_models: 1`, `git_repos: 1`
+A 1.0.5 sync reports `project_assets: 12`, `platforms: 11`, `cdc_lineage_edges: 6`,
+`flows: 2`, `jobs: 2`, `tags: 1`, `containers: 1`, `dbt_models: 1`, `git_repos: 1`
 and `failure_count: 0`.
 
-Flink is declared in GitOps but its Kubernetes Operator is not deployed, so
-no Flink jobs are registered. Spark is present as the PySpark batch medallion
-job, not as a long-running cluster.
+Flink CEP runs via the embedded Flink SQL client in `simulation/stream/run.sh`
+(the operator HelmRelease is in GitOps but not applied); it is registered as a
+dataFlow/dataJob with `velura.app.events → velura.ato.alerts.cep` lineage.
+Spark is present as the PySpark batch medallion job, not as a long-running
+cluster. Each CDC topic is linked to its Iceberg bronze table via the
+`cdc_topic_urn()` helper (strips `core_banking_` before building the topic URN).

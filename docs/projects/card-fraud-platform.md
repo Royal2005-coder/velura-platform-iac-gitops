@@ -125,9 +125,9 @@ needs egress to `ansible-semaphore:3000` in `platform-auth-proxies`.
 ## DataHub catalog governance
 
 `scripts/datahub-sync/sync.py` (CronJob image
-`ghcr.io/royal2005-coder/velura-datahub-sync:1.0.5`) is the single catalog
-publisher for project #1. It registers **10 data platforms** — velura, kafka,
-mlflow, trino, hive, s3, dbt, airflow, git and spark — and publishes:
+`ghcr.io/royal2005-coder/velura-datahub-sync:1.0.7`) is the single catalog
+publisher for project #1. It registers **11 data platforms** — velura, kafka, mlflow,
+trino, hive, s3, dbt, airflow, git, spark and flink — and publishes:
 
 - `card-fraud-platform` domain + tag; ownership on all 12 project #1 datasets
   (6 bronze Iceberg tables + 6 CDC Kafka topics) plus the MLflow model;
@@ -144,17 +144,27 @@ mlflow, trino, hive, s3, dbt, airflow, git and spark — and publishes:
 DataHub metadata-service auth is disabled behind the SSO edge, so
 `{me{corpUser{urn}}}` resolves to `urn:li:corpuser:__datahub_system`; that
 actor and `admin` are both owners, which is why "Your Assets" is populated.
-Verified after the 1.0.5 sync: `owners=__datahub_system` → 12, `owners=admin`
+Verified after the 1.0.7 sync: `owners=__datahub_system` → 12, `owners=admin`
 → 12, `domains=card-fraud-platform` → 12, `tags=card-fraud-platform` → 14,
-and GMS reports 1 dataFlow, 1 dataJob, 1 tag, 1 container, 1 dbt model and
-1 Git repo.
+and GMS reports 2 dataFlows (Airflow + Flink), 2 dataJobs, 1 tag, 1 container,
+1 dbt model and 1 Git repo.
+
+**Lineage fix (1.0.7):** each Kafka CDC topic is now connected to its Iceberg
+bronze table with `upstreamLineage`. The earlier version used the bronze table
+name (`velura.cdc.core-banking.public.core_banking_customers`) instead of the
+real topic (`...public.customers`), so the lineage tab looked empty. The
+`cdc_topic_urn()` helper strips the `core_banking_` prefix; GMS now returns
+`velura.cdc.core-banking.public.customers → core_banking_customers` as a
+`DownstreamOf` edge.
 
 **Honest status of the remaining engines:** PySpark batch medallion jobs are
 real (`simulation/batch/transform.py`) and the catalog lineage snapshot comes
 from their OpenLineage events, but there is no long-running Spark cluster.
-Flink is only declared in GitOps (`k8s/streaming-data/flink-cep.yaml`); the
-Flink Kubernetes Operator is **not deployed**, so Flink jobs are deliberately
-not registered in DataHub.
+Flink CEP runs as an **embedded Flink SQL client** in `simulation/stream/run.sh`
+against production Strimzi Kafka; the Flink Kubernetes Operator HelmRelease
+exists in GitOps but is not applied. DataHub therefore registers the real
+execution mode (flink platform + `velura_ato_cep` flow + `ato_cep` job with
+`velura.app.events → velura.ato.alerts.cep` lineage), not a fake operator.
 
 ## Verification
 

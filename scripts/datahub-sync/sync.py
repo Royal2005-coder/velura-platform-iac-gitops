@@ -15,16 +15,17 @@ Emits, idempotently (UPSERT):
   * the 14 Strimzi Kafka topics (8 platform + 6 project #1 CDC) as kafka datasets
   * the MLflow registered model velura_bank_fraud_model as an mlModel
   * dataPlatformInfo for velura, kafka, mlflow, trino, hive, s3, dbt, airflow,
-    git and spark (every component that actually backs project #1; PySpark
-    runs the batch medallion job)
+    git, spark and flink (every component that actually backs project #1;
+    PySpark runs the batch medallion, Flink CEP runs via the embedded SQL
+    client in simulation/stream — the operator HelmRelease is not applied)
   * the card-fraud-platform domain, tag and ownership on all 12 project #1
     assets (6 bronze datasets + 6 CDC topics). DataHub runs without
     metadata-service auth behind the SSO edge, so the UI actor is
     `urn:li:corpuser:__datahub_system`; `admin` is also an owner for JAAS.
-  * the Airflow DAG as a dataFlow and its task as a dataJob with inputs, the
-    dbt staging model, the GitOps repo, and the S3 container the Iceberg
-    tables live in. Flink is intentionally NOT registered: its HelmRelease is
-    in GitOps but the operator is not deployed on this cluster.
+  * lineage from each CDC Kafka topic to its Iceberg bronze table (the edge
+    the UI was missing), the Airflow DAG/task with 12 dataset inputs, the
+    Flink CEP dataFlow/dataJob, the dbt model, the GitOps repo and the S3
+    container holding the Iceberg tables.
 """
 
 import json
@@ -80,6 +81,7 @@ PLATFORMS = {
     "airflow": ("Airflow 2.10.5 orchestration", "OTHERS"),
     "git": ("GitOps source (GitHub)", "OTHERS"),
     "spark": ("PySpark batch medallion (simulation/batch)", "OTHERS"),
+    "flink": ("Flink CEP (embedded SQL client in simulation/stream)", "OTHERS"),
 }
 
 MODEL_URN = "urn:li:mlModel:(urn:li:dataPlatform:mlflow,velura_bank_fraud_model,PROD)"
@@ -95,6 +97,8 @@ GIT_REPO_URN = (
     "Royal2005-coder/velura-platform-iac-gitops,PROD)"
 )
 S3_CONTAINER_URN = "urn:li:container:s3://velura-lakehouse"
+FLINK_FLOW_URN = "urn:li:dataFlow:(flink,velura_ato_cep,PROD)"
+FLINK_JOB_URN = f"urn:li:dataJob:({FLINK_FLOW_URN},ato_cep)"
 
 # Project #1 governance metadata. DataHub's "Your Assets" page filters on the
 # current UI actor; with metadata-service auth disabled that actor is
@@ -158,6 +162,12 @@ def govern_project_asset(urn, failures, container=False):
         ok, err = post(proposal("dataset", urn, aspect_name, aspect))
         if not ok:
             failures.append((urn, f"{aspect_name}: {err}"))
+
+
+def cdc_topic_urn(table):
+    """Map a bronze table name to its real Debezium topic URN."""
+    suffix = table.removeprefix("core_banking_")
+    return f"urn:li:dataset:(urn:li:dataPlatform:kafka,velura.cdc.core-banking.public.{suffix},PROD)"
 
 
 def emit(entity_type, urn, aspect_name, aspect, failures):
@@ -265,6 +275,13 @@ def main():
         }))
         if not ok:
             failures.append((urn, err))
+        # This is the lineage the UI was missing: Debezium topic -> Iceberg table.
+        emit("dataset", urn, "upstreamLineage", {
+            "upstreams": [{
+                "dataset": cdc_topic_urn(table),
+                "type": "TRANSFORMED",
+            }],
+        }, failures)
         govern_project_asset(urn, failures, container=True)
         project_assets += 1
 
@@ -318,15 +335,38 @@ def main():
     cdc_inputs = [
         f"urn:li:dataset:(urn:li:dataPlatform:velura,lakehouse/card_fraud/{t},PROD)"
         for t in CARD_FRAUD_DATASETS
-    ] + [
-        f"urn:li:dataset:(urn:li:dataPlatform:kafka,velura.cdc.core-banking.public.{t},PROD)"
-        for t in CARD_FRAUD_DATASETS
-    ]
+    ] + [cdc_topic_urn(t) for t in CARD_FRAUD_DATASETS]
     emit("dataJob", JOB_URN, "dataJobInputOutput", {
         "inputDatasets": cdc_inputs,
         "outputDatasets": [],
     }, failures)
     emit("dataFlow", FLOW_URN, "globalTags", {"tags": [{"tag": TAG_URN}]}, failures)
+
+    # 5b. Flink CEP: the embedded Flink SQL job run by simulation/stream/run.sh.
+    # The operator HelmRelease exists but is not applied; this is the real
+    # execution mode, so register it honestly rather than claiming a cluster.
+    emit("dataPlatform", "urn:li:dataPlatform:flink", "dataPlatformInfo", {
+        "name": "flink", "displayName": "Flink CEP (embedded SQL client)",
+        "type": "OTHERS", "datasetNameDelimiter": "/", "logoUrl": "",
+    }, failures)
+    emit("dataFlow", FLINK_FLOW_URN, "dataFlowInfo", {
+        "name": "velura_ato_cep",
+        "description": "Account-takeover CEP pipeline (Flink SQL, simulation/stream)",
+        "externalUrl": "https://github.com/Royal2005-coder/velura-platform-iac-gitops/tree/main/simulation/stream",
+    }, failures)
+    emit("dataJob", FLINK_JOB_URN, "dataJobInfo", {
+        "name": "ato_cep", "type": {"string": "STREAMING"}, "flowId": FLINK_FLOW_URN,
+        "description": "Flink CEP over app events, emitting account-takeover alerts",
+    }, failures)
+    emit("dataJob", FLINK_JOB_URN, "dataJobInputOutput", {
+        "inputDatasets": [
+            "urn:li:dataset:(urn:li:dataPlatform:kafka,velura.app.events,PROD)",
+        ],
+        "outputDatasets": [
+            "urn:li:dataset:(urn:li:dataPlatform:kafka,velura.ato.alerts.cep,PROD)",
+        ],
+    }, failures)
+    emit("dataFlow", FLINK_FLOW_URN, "globalTags", {"tags": [{"tag": TAG_URN}]}, failures)
 
     # 6. dbt staging model (the dbt CronJob reads the batch silver table).
     emit("dataset", DBT_MODEL_URN, "datasetProperties", {
@@ -365,8 +405,9 @@ def main():
         "project_assets": project_assets,
         "domain": DOMAIN_URN,
         "platforms": len(PLATFORMS),
-        "flows": 1,
-        "jobs": 1,
+        "cdc_lineage_edges": len(CARD_FRAUD_DATASETS),
+        "flows": 2,
+        "jobs": 2,
         "dbt_models": 1,
         "git_repos": 1,
         "tags": 1,
