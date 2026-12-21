@@ -258,12 +258,19 @@ def test_kyverno_policies_and_eso_vault_secrets() -> None:
         if doc.get("kind") == "Deployment" and doc["metadata"].get("namespace") in WORKLOAD_NAMESPACES
     ]
     assert deployments
+    # Agent-platform workloads (coordinator / data-agent / support-chat / qdrant) are
+    # intentionally outside the velura-verify-cosign-images selector: they run
+    # CI-built (unsigned) images or upstream qdrant, so they carry the dedicated
+    # `velura-aiops-agents` part-of label instead of `velura` (which triggers the
+    # Enforce cosign signature gate). Every other workload Deployment must be `velura`.
+    allowed_part_of = {"velura", "velura-aiops-agents"}
     for p, dep in deployments:
-        assert dep["metadata"]["labels"].get("app.kubernetes.io/part-of") == "velura", (
+        assert dep["metadata"]["labels"].get("app.kubernetes.io/part-of") in allowed_part_of, (
             f"Deployment {dep['metadata']['name']} in {p} missing app.kubernetes.io/part-of: velura"
         )
         assert (
-            dep["spec"]["template"]["metadata"]["labels"].get("app.kubernetes.io/part-of") == "velura"
+            dep["spec"]["template"]["metadata"]["labels"].get("app.kubernetes.io/part-of")
+            in allowed_part_of
         ), f"Pod template {dep['metadata']['name']} in {p} missing app.kubernetes.io/part-of: velura"
 
     policy_text = "\n".join(yaml.safe_dump(cp) for cp in cluster_policies)
