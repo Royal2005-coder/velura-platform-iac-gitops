@@ -103,7 +103,8 @@ All public UIs are behind Keycloak SSO (realm `velura`, client `oauth2-proxy`).
 Use the realm user `admin` (`admin@royalai.dev`, roles `super_admin` +
 `developer`) for SSO; the client has explicit redirect URIs for every host
 (`https://<host>/oauth2/callback` — wildcard `*.royalai.dev` does not work in
-Keycloak). Verified end-to-end logins (200) for:
+Keycloak). The SSO password is stored in Vault kv `velura/auth/sso-admin`
+(keys `username`, `email`, `password`). Verified end-to-end logins (200) for:
 
 | Host | Shows project #1 |
 | --- | --- |
