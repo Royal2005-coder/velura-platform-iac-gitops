@@ -122,6 +122,22 @@ Apps with their own login layer (after SSO): Airflow `admin` and Semaphore
 auth is off, so the UI normally needs no second login). `oauth2-proxy-ansible`
 needs egress to `ansible-semaphore:3000` in `platform-auth-proxies`.
 
+## DataHub catalog governance
+
+`scripts/datahub-sync/sync.py` (CronJob image
+`ghcr.io/royal2005-coder/velura-datahub-sync:1.0.3`) publishes a
+`card-fraud-platform` domain and assigns ownership on all 12 project #1
+assets (6 bronze datasets + 6 CDC Kafka topics) to both
+`urn:li:corpuser:__datahub_system` and `urn:li:corpuser:admin`. The first URN
+matters: DataHub metadata-service auth is disabled behind the SSO edge, so
+`{me{corpUser{urn}}}` resolves to `__datahub_system` and "Your Assets" filters
+on that actor. Without this, global search shows 14 Kafka topics / 23
+lakehouse datasets while "Your Assets" stays empty.
+
+Verified after the 1.0.3 sync: `owners=urn:li:corpuser:__datahub_system` → 12
+datasets, `owners=urn:li:corpuser:admin` → 12, and
+`domains=urn:li:domain:card-fraud-platform` → 12.
+
 ## Verification
 
 ```bash

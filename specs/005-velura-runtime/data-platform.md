@@ -542,3 +542,14 @@ topics and the MLflow registry.
   observability Kustomization moves into this repo.
 - Trino + Hive Metastore, Kafka Connect Iceberg sink, and `restricted` Pod Security enforce
   remain gated on node memory (~80-88% used).
+
+## DataHub catalog sync (2026-12-21)
+
+`velura-datahub-sync` image `1.0.3` adds `ownership` and `domains` aspects to
+the 6 `card_fraud` bronze datasets and 6 `velura.cdc.core-banking.public.*`
+Kafka topics, plus a `card-fraud-platform` domain entity. DataHub runs with
+`METADATA_SERVICE_AUTH_ENABLED=false` (SSO is enforced at the oauth2-proxy
+edge), so the UI actor is `urn:li:corpuser:__datahub_system`; without ownership
+on that actor the "Your Assets" page appears empty even though global search
+has data. The `admin` corpuser is also an owner for when JAAS auth is enabled.
+A 1.0.3 sync reports `project_assets: 12` and `failure_count: 0`.

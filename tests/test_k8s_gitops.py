@@ -701,3 +701,27 @@ def test_card_fraud_platform_cdc_and_ansible() -> None:
     assert "CREATE SCHEMA IF NOT EXISTS lakehouse.card_fraud" in bootstrap
     dag = (REPO_ROOT / "airflow/dags/card_fraud_cdc_health.py").read_text(encoding="utf-8")
     assert 'dag_id="card_fraud_cdc_health"' in dag
+
+
+def test_datahub_sync_governs_project_assets() -> None:
+    """Project #1 datasets/topics must be owned and domain-tagged in DataHub.
+
+    DataHub metadata-service auth is disabled behind the SSO edge, so the UI
+    actor is urn:li:corpuser:__datahub_system. Without ownership on that actor
+    the "Your Assets" page appears empty even though global search has data.
+    """
+    sync = (REPO_ROOT / "scripts/datahub-sync/sync.py").read_text(encoding="utf-8")
+    assert "urn:li:domain:card-fraud-platform" in sync
+    assert '"domainProperties"' in sync
+    assert '"domains"' in sync
+    for owner, role in (
+        ("urn:li:corpuser:__datahub_system", "TECHNICAL_OWNER"),
+        ("urn:li:corpuser:admin", "BUSINESS_OWNER"),
+    ):
+        assert owner in sync and role in sync
+    assert '"ownership"' in sync
+    # One definition + one call for bronze datasets + one for CDC topics.
+    assert sync.count("govern_project_asset(urn, failures)") == 3
+
+    cronjob = (REPO_ROOT / "k8s/data-platform/09-datahub-sync.yaml").read_text(encoding="utf-8")
+    assert "ghcr.io/royal2005-coder/velura-datahub-sync:1.0.3" in cronjob

@@ -1,7 +1,7 @@
 # Emits Velura lakehouse lineage, Kafka topics and the MLflow model into DataHub GMS.
 # Pure Python standard library: the GMS REST API takes JSON MetadataChangeProposals,
 # so no DataHub SDK or token is needed (DataHub auth is off; SSO is at oauth2-proxy).
-# Build context: scripts/datahub-sync. Image: ghcr.io/royal2005-coder/velura-datahub-sync:1.0.0
+# Build context: scripts/datahub-sync. Image: ghcr.io/royal2005-coder/velura-datahub-sync:1.0.3
 FROM python:3.12-slim
 
 RUN useradd -u 10001 -m -s /usr/sbin/nologin dhsync \

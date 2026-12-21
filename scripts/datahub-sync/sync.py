@@ -12,9 +12,13 @@ Inputs
 Emits, idempotently (UPSERT):
   * the 17 lakehouse datasets and their upstreamLineage edges from the snapshot
   * datasetProperties (layer, format, path) for each of them
-  * the 8 Strimzi Kafka topics from terraform/kafka as kafka datasets
+  * the 14 Strimzi Kafka topics (8 platform + 6 project #1 CDC) as kafka datasets
   * the MLflow registered model velura_bank_fraud_model as an mlModel
   * dataPlatformInfo for velura, kafka and mlflow
+  * the card-fraud-platform domain and ownership on all 12 project #1 assets
+    (6 bronze datasets + 6 CDC topics). DataHub runs without metadata-service
+    auth behind the SSO edge, so the UI actor is `urn:li:corpuser:__datahub_system`;
+    the `admin` corpuser is also an owner for when SSO/JAAS is enabled.
 """
 
 import json
@@ -67,6 +71,15 @@ PLATFORMS = {
 
 MODEL_URN = "urn:li:mlModel:(urn:li:dataPlatform:mlflow,velura_bank_fraud_model,PROD)"
 
+# Project #1 governance metadata. DataHub's "Your Assets" page filters on the
+# current UI actor; with metadata-service auth disabled that actor is
+# __datahub_system (verified via GMS GraphQL `{me{corpUser{urn}}}`).
+DOMAIN_URN = "urn:li:domain:card-fraud-platform"
+OWNERS = [
+    {"owner": "urn:li:corpuser:__datahub_system", "type": "TECHNICAL_OWNER"},
+    {"owner": "urn:li:corpuser:admin", "type": "BUSINESS_OWNER"},
+]
+
 
 def proposal(entity_type, urn, aspect_name, aspect, change="UPSERT"):
     return {
@@ -105,6 +118,18 @@ def post(body):
     return False, last
 
 
+def govern_project_asset(urn, failures):
+    """Attach card-fraud-platform ownership and domain to a dataset URN."""
+    for aspect_name, aspect in (
+        ("ownership", {"owners": OWNERS,
+                       "lastModified": {"time": NOW_MS, "actor": ACTOR}}),
+        ("domains", {"domains": [DOMAIN_URN]}),
+    ):
+        ok, err = post(proposal("dataset", urn, aspect_name, aspect))
+        if not ok:
+            failures.append((urn, f"{aspect_name}: {err}"))
+
+
 def table_meta(urn):
     """Return (layer, table, name, description) for a dataset URN."""
     inner = urn[len("urn:li:dataset:("):-1] if urn.startswith("urn:li:dataset:(") else urn
@@ -141,8 +166,18 @@ def main():
         if not ok:
             failures.append((urn, err))
 
+    # 1b. Project #1 domain entity (shown in DataHub Domains + asset filters)
+    ok, err = post(proposal("domain", DOMAIN_URN, "domainProperties", {
+        "name": "card-fraud-platform",
+        "description": "Project #1 banking Debezium CDC and Iceberg bronze assets "
+                       "(Velura k3s data platform)",
+    }))
+    if not ok:
+        failures.append((DOMAIN_URN, err))
+
     datasets = []
     edges = 0
+    project_assets = 0
     # 2. Lakehouse datasets + lineage from the snapshot
     for line in LINEAGE.read_text().splitlines():
         line = line.strip()
@@ -182,6 +217,8 @@ def main():
         }))
         if not ok:
             failures.append((urn, err))
+        govern_project_asset(urn, failures)
+        project_assets += 1
 
     # 3. Kafka topics
     for topic, desc in TOPICS.items():
@@ -193,6 +230,9 @@ def main():
         }))
         if not ok:
             failures.append((urn, err))
+        if topic.startswith("velura.cdc.core-banking."):
+            govern_project_asset(urn, failures)
+            project_assets += 1
 
     # 4. MLflow registered model
     ok, err = post(proposal("mlModel", MODEL_URN, "mlModelProperties", {
@@ -216,6 +256,8 @@ def main():
         "lineage_edges": edges,
         "kafka_topics": len(TOPICS),
         "ml_models": 1,
+        "project_assets": project_assets,
+        "domain": DOMAIN_URN,
         "failures": failures[:10],
         "failure_count": len(failures),
     }
