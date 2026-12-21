@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import re
+import time
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -214,7 +215,9 @@ async def _ev_scoring(question: str) -> dict[str, Any]:
     card_id = m_card.group(1) if m_card else os.getenv("SCORING_SAMPLE_CARD_ID", "card_0318194d")
     customer_id = os.getenv("SCORING_SAMPLE_CUSTOMER_ID", "cust_002a1810")
     merchant_id = os.getenv("SCORING_SAMPLE_MERCHANT_ID", "mer_3d02e921")
-    m_amt = re.search(r"(\d[\d\.,]{3,})\s*(vnd|đ|dong|đồng)?", question, re.IGNORECASE)
+    # Strip the card id first so its digits (e.g. card_0318194d) are never parsed as an amount.
+    amount_text = re.sub(r"card[_-][A-Za-z0-9]+", " ", question, flags=re.IGNORECASE)
+    m_amt = re.search(r"(\d[\d\.,]{3,})\s*(vnd|đ|dong|đồng)?", amount_text, re.IGNORECASE)
     amount = 1500000
     if m_amt:
         try:
@@ -233,7 +236,7 @@ async def _ev_scoring(question: str) -> dict[str, Any]:
         "currency": "VND",
         "auth_method": "3ds_otp",
         "device_id": "agent-device",
-        "auth_ts": int(asyncio.get_event_loop().time()),
+        "auth_ts": int(time.time()),
         "features": {},
     }
     async with httpx.AsyncClient(timeout=15.0) as client:
