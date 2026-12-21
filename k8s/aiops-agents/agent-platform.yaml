@@ -68,7 +68,10 @@ spec:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {cpu: 500m, memory: 1Gi}
           volumeMounts:
-            - {name: data, mountPath: /qdrant/storage}
+            # local-path PVs are created root-owned and fsGroup does not apply, so qdrant
+            # (uid 1000) uses its writable home dir /qdrant instead of the mounted volume;
+            # product data is ephemeral (re-indexed from policy docs by the coordinator).
+            - {name: data, mountPath: /qdrant/snapshots}
       volumes:
         - name: data
           persistentVolumeClaim: {claimName: qdrant-data}

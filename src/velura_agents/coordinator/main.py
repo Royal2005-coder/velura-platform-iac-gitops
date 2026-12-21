@@ -18,13 +18,15 @@ GET  /health                 liveness/readiness probe
 POST /process                JSON reply: {"reply", "reasoning", "sources", "intent"}
 POST /process/stream         Server-Sent Events stream (reasoning / content / sources / done)
 """
+
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
 import os
-from typing import Any, AsyncIterator, Dict, List, Optional
+from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 from fastapi import FastAPI
@@ -33,11 +35,17 @@ from fastapi.responses import StreamingResponse
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 
-logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s")
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s"
+)
 logger = logging.getLogger("velura.coordinator")
 
-DATA_AGENT_URL = os.getenv("DATA_AGENT_URL", "http://data-agent.aiops-agents.svc.cluster.local:8080").rstrip("/")
-MCP_SERVER_URL = os.getenv("MCP_SERVER_URL", "http://velura-readonly-mcp.aiops-agents.svc.cluster.local:8090").rstrip("/")
+DATA_AGENT_URL = os.getenv(
+    "DATA_AGENT_URL", "http://data-agent.aiops-agents.svc.cluster.local:8080"
+).rstrip("/")
+MCP_SERVER_URL = os.getenv(
+    "MCP_SERVER_URL", "http://velura-readonly-mcp.aiops-agents.svc.cluster.local:8090"
+).rstrip("/")
 
 # NVIDIA Integrate API (OpenAI-compatible). The key is injected from the
 # `aiops-agents-nvidia` ExternalSecret (Vault kv velura/aiops-agents/nvidia).
@@ -75,7 +83,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-_client: Optional[AsyncOpenAI] = None
+_client: AsyncOpenAI | None = None
 
 
 def llm_client() -> AsyncOpenAI:
@@ -97,7 +105,7 @@ class Message(BaseModel):
 
 class CoordinatorRequest(BaseModel):
     session_id: str = "anonymous"
-    messages: List[Message] = []
+    messages: list[Message] = []
 
 
 # --------------------------------------------------------------------------- #
@@ -105,17 +113,68 @@ class CoordinatorRequest(BaseModel):
 # --------------------------------------------------------------------------- #
 INTENT_KEYWORDS = {
     "data_query": [
-        "transaction", "transactions", "score", "fraud", "risk", "authorization", "alert",
-        "customer", "card", "account", "dispute", "merchant", "balance", "count", "how many",
-        "recent", "latest", "duplicate", "giao dịch", "giao dich", "rủi ro", "rui ro", "thẻ", "the",
-        "khách hàng", "khach hang", "tài khoản", "tai khoan", "tranh chấp", "tranh chap", "điểm",
-        "diem", "cảnh báo", "canh bao",
+        "transaction",
+        "transactions",
+        "score",
+        "fraud",
+        "risk",
+        "authorization",
+        "alert",
+        "customer",
+        "card",
+        "account",
+        "dispute",
+        "merchant",
+        "balance",
+        "count",
+        "how many",
+        "recent",
+        "latest",
+        "duplicate",
+        "giao dịch",
+        "giao dich",
+        "rủi ro",
+        "rui ro",
+        "thẻ",
+        "the",
+        "khách hàng",
+        "khach hang",
+        "tài khoản",
+        "tai khoan",
+        "tranh chấp",
+        "tranh chap",
+        "điểm",
+        "diem",
+        "cảnh báo",
+        "canh bao",
     ],
     "knowledge": [
-        "policy", "procedure", "how to", "dispute", "chargeback", "compliance", "drift", "alert",
-        "monitoring", "health", "prometheus", "metrics", "coroot", "lineage", "decision journal",
-        "dlq", "dead letter", "evidence pack", "model degradation", "runbook", "chính sách",
-        "quy trình", "hướng dẫn", "tình trạng", "sức khỏe", "giám sát",
+        "policy",
+        "procedure",
+        "how to",
+        "dispute",
+        "chargeback",
+        "compliance",
+        "drift",
+        "alert",
+        "monitoring",
+        "health",
+        "prometheus",
+        "metrics",
+        "coroot",
+        "lineage",
+        "decision journal",
+        "dlq",
+        "dead letter",
+        "evidence pack",
+        "model degradation",
+        "runbook",
+        "chính sách",
+        "quy trình",
+        "hướng dẫn",
+        "tình trạng",
+        "sức khỏe",
+        "giám sát",
     ],
 }
 
@@ -129,10 +188,10 @@ def classify_intent(last_message: str) -> str:
     return "general"
 
 
-def _pick_mcp_tools(text: str) -> List[tuple]:
+def _pick_mcp_tools(text: str) -> list[tuple]:
     """Choose read-only MCP tools (server, tool, arguments) for a knowledge question."""
     t = text.lower()
-    picks: List[tuple] = []
+    picks: list[tuple] = []
     if any(k in t for k in ["drift", "psi"]):
         picks.append(("modelops-mcp", "get_drift_report", {}))
     if any(k in t for k in ["degrad", "model health", "brier", "ece"]):
@@ -145,15 +204,20 @@ def _pick_mcp_tools(text: str) -> List[tuple]:
         picks.append(("modelops-mcp", "get_dlq_stats", {}))
     if any(k in t for k in ["prometheus", "metric", "latency", "p95", "error rate", "throughput"]):
         picks.append(("aiops-mcp", "get_prometheus_metrics", {}))
-    if any(k in t for k in ["coroot", "service health", "health", "sức khỏe", "tình trạng", "redis", "scorer"]):
+    if any(
+        k in t
+        for k in ["coroot", "service health", "health", "sức khỏe", "tình trạng", "redis", "scorer"]
+    ):
         picks.append(("aiops-mcp", "get_coroot_service_health", {}))
     if any(k in t for k in ["alert", "cảnh báo", "canh bao"]):
         picks.append(("aiops-mcp", "get_alertmanager_alerts", {}))
     if any(k in t for k in ["decision", "lineage", "auth_id", "journal", "audit trail"]):
         import re
 
-        m = re.search(r"auth[_ ]?id[=: ]+([A-Za-z0-9_\-]+)", text, re.I)
-        picks.append(("aiops-mcp", "get_decision_journal_lineage", {"auth_id": m.group(1)} if m else {}))
+        m = re.search(r"auth[_ ]?id[=: ]+([A-Za-z0-9_\-]+)", text, re.IGNORECASE)
+        picks.append(
+            ("aiops-mcp", "get_decision_journal_lineage", {"auth_id": m.group(1)} if m else {})
+        )
     if not picks:
         # Generic "how are things" question: grab the core monitoring signals.
         picks.extend(
@@ -166,7 +230,7 @@ def _pick_mcp_tools(text: str) -> List[tuple]:
     return picks
 
 
-async def _call_data_agent(question: str, session_id: str) -> Dict[str, Any]:
+async def _call_data_agent(question: str, session_id: str) -> dict[str, Any]:
     try:
         async with httpx.AsyncClient(timeout=90.0) as client:
             resp = await client.post(
@@ -175,15 +239,15 @@ async def _call_data_agent(question: str, session_id: str) -> Dict[str, Any]:
             )
             resp.raise_for_status()
             return resp.json()
-    except Exception as exc:  # noqa: BLE001 - surface tool failures to the LLM context
+    except Exception as exc:
         logger.exception("Data agent call failed")
         return {"answer": f"Data agent error: {exc}", "sources": [], "data": {}}
 
 
-async def _call_mcp(tool_picks: List[tuple]) -> Dict[str, Any]:
+async def _call_mcp(tool_picks: list[tuple]) -> dict[str, Any]:
     """Call read-only MCP tools in parallel and return {sources: [...], results: [...]}."""
-    results: List[Dict[str, Any]] = []
-    sources: List[str] = []
+    results: list[dict[str, Any]] = []
+    sources: list[str] = []
 
     async def _one(client: httpx.AsyncClient, server: str, tool: str, arguments: dict) -> None:
         try:
@@ -195,7 +259,7 @@ async def _call_mcp(tool_picks: List[tuple]) -> Dict[str, Any]:
             body = resp.json()
             results.append({"server": server, "tool": tool, "result": body.get("result", body)})
             sources.append(f"mcp:{server}/{tool}")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - tool failure must degrade gracefully
             results.append({"server": server, "tool": tool, "error": str(exc)})
             logger.warning("MCP tool %s/%s failed: %s", server, tool, exc)
 
@@ -204,14 +268,17 @@ async def _call_mcp(tool_picks: List[tuple]) -> Dict[str, Any]:
     return {"results": results, "sources": sources}
 
 
-def _build_messages(req: CoordinatorRequest, intent: str, context_blocks: List[str]) -> List[Dict[str, str]]:
+def _build_messages(
+    req: CoordinatorRequest, intent: str, context_blocks: list[str]
+) -> list[dict[str, str]]:
     history = [m for m in req.messages if m.role in ("user", "assistant")][-12:]
-    messages: List[Dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
     if context_blocks:
         messages.append(
             {
                 "role": "system",
-                "content": "CONTEXT gathered from Velura tools (authoritative, cite it):\n\n" + "\n\n".join(context_blocks),
+                "content": "CONTEXT gathered from Velura tools (authoritative, cite it):\n\n"
+                + "\n\n".join(context_blocks),
             }
         )
     if not history:
@@ -221,19 +288,19 @@ def _build_messages(req: CoordinatorRequest, intent: str, context_blocks: List[s
     return messages
 
 
-async def _stream_llm(messages: List[Dict[str, str]]) -> AsyncIterator[Dict[str, Any]]:
+async def _stream_llm(messages: list[dict[str, str]]) -> AsyncIterator[dict[str, Any]]:
     """Stream Nemotron deltas as {"type": "reasoning"|"content", "delta": str} events."""
-    kwargs: Dict[str, Any] = dict(
-        model=NVIDIA_MODEL,
-        messages=messages,
-        temperature=LLM_TEMPERATURE,
-        top_p=LLM_TOP_P,
-        max_tokens=LLM_MAX_TOKENS,
-        seed=LLM_SEED,
-        parallel_tool_calls=True,
-        extra_body={"chat_template_kwargs": {"enable_thinking": True}},
-        stream=True,
-    )
+    kwargs: dict[str, Any] = {
+        "model": NVIDIA_MODEL,
+        "messages": messages,
+        "temperature": LLM_TEMPERATURE,
+        "top_p": LLM_TOP_P,
+        "max_tokens": LLM_MAX_TOKENS,
+        "seed": LLM_SEED,
+        "parallel_tool_calls": True,
+        "extra_body": {"chat_template_kwargs": {"enable_thinking": True}},
+        "stream": True,
+    }
     stream = await llm_client().chat.completions.create(**kwargs)
     async for chunk in stream:
         if not chunk.choices:
@@ -247,12 +314,12 @@ async def _stream_llm(messages: List[Dict[str, str]]) -> AsyncIterator[Dict[str,
             yield {"type": "content", "delta": content}
 
 
-async def _gather(req: CoordinatorRequest, intent: str) -> Dict[str, Any]:
+async def _gather(req: CoordinatorRequest, intent: str) -> dict[str, Any]:
     """Return {"sources": [...], "context_blocks": [...], "raw": {...}} for the intent."""
     last_msg = req.messages[-1].content if req.messages else ""
-    sources: List[str] = []
-    blocks: List[str] = []
-    raw: Dict[str, Any] = {}
+    sources: list[str] = []
+    blocks: list[str] = []
+    raw: dict[str, Any] = {}
 
     if intent == "data_query":
         data = await _call_data_agent(last_msg, req.session_id)
@@ -272,8 +339,8 @@ async def _gather(req: CoordinatorRequest, intent: str) -> Dict[str, Any]:
     return {"sources": sorted(set(sources)), "context_blocks": blocks, "raw": raw}
 
 
-def _sse(payload: Dict[str, Any]) -> bytes:
-    return f"data: {json.dumps(payload, ensure_ascii=False, default=str)}\n\n".encode("utf-8")
+def _sse(payload: dict[str, Any]) -> bytes:
+    return f"data: {json.dumps(payload, ensure_ascii=False, default=str)}\n\n".encode()
 
 
 async def _sse_stream(req: CoordinatorRequest) -> AsyncIterator[bytes]:
@@ -281,11 +348,13 @@ async def _sse_stream(req: CoordinatorRequest) -> AsyncIterator[bytes]:
     intent = classify_intent(last_msg)
     logger.info("session=%s intent=%s model=%s", req.session_id, intent, NVIDIA_MODEL)
 
-    yield _sse({"type": "meta", "session_id": req.session_id, "intent": intent, "model": NVIDIA_MODEL})
+    yield _sse(
+        {"type": "meta", "session_id": req.session_id, "intent": intent, "model": NVIDIA_MODEL}
+    )
 
     try:
         ctx = await _gather(req, intent)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.exception("context gathering failed")
         ctx = {"sources": [], "context_blocks": [f"Tool error: {exc}"], "raw": {}}
     yield _sse({"type": "sources", "sources": ctx["sources"]})
@@ -294,7 +363,7 @@ async def _sse_stream(req: CoordinatorRequest) -> AsyncIterator[bytes]:
     try:
         async for ev in _stream_llm(messages):
             yield _sse(ev)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.exception("LLM streaming failed")
         yield _sse({"type": "error", "message": f"LLM error: {exc}"})
     yield _sse({"type": "done"})
@@ -302,12 +371,12 @@ async def _sse_stream(req: CoordinatorRequest) -> AsyncIterator[bytes]:
 
 
 @app.get("/health")
-async def health() -> Dict[str, str]:
+async def health() -> dict[str, str]:
     return {"status": "ok", "model": NVIDIA_MODEL, "base_url": NVIDIA_BASE_URL}
 
 
 @app.get("/ready")
-async def ready() -> Dict[str, Any]:
+async def ready() -> dict[str, Any]:
     return {"status": "ok", "llm_key_configured": bool(NVIDIA_API_KEY)}
 
 
@@ -316,26 +385,30 @@ async def process_stream(req: CoordinatorRequest) -> StreamingResponse:
     return StreamingResponse(
         _sse_stream(req),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
     )
 
 
 @app.post("/process")
-async def process(req: CoordinatorRequest) -> Dict[str, Any]:
+async def process(req: CoordinatorRequest) -> dict[str, Any]:
     """Non-streaming compatibility endpoint: drains the stream into one JSON reply."""
     last_msg = req.messages[-1].content if req.messages else ""
     intent = classify_intent(last_msg)
     ctx = await _gather(req, intent)
     messages = _build_messages(req, intent, ctx["context_blocks"])
-    reasoning_parts: List[str] = []
-    content_parts: List[str] = []
+    reasoning_parts: list[str] = []
+    content_parts: list[str] = []
     try:
         async for ev in _stream_llm(messages):
             if ev["type"] == "reasoning":
                 reasoning_parts.append(ev["delta"])
             elif ev["type"] == "content":
                 content_parts.append(ev["delta"])
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.exception("LLM call failed")
         return {
             "reply": f"I could not reach the language model right now ({exc}).",

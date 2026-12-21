@@ -100,6 +100,8 @@ metadata:
   namespace: aiops-agents
 spec:
   hard:
-    limits.memory: 2560Mi
-    requests.memory: 1280Mi
+    # Bumped from 2560Mi/1280Mi -> 4Gi/2Gi to fit the card-fraud agent layer
+    # (coordinator + data-agent + support-chat + qdrant alongside the 4 existing services).
+    limits.memory: 4Gi
+    requests.memory: 2Gi
     pods: "20"

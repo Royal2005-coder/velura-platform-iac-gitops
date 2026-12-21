@@ -10,12 +10,14 @@ GET  /health            liveness/readiness probe
 POST /v1/chat           blocking JSON reply {"session_id", "reply", "reasoning", "sources", "intent", "model"}
 POST /v1/chat/stream    Server-Sent Events pass-through from the coordinator
 """
+
 from __future__ import annotations
 
 import json
 import logging
 import os
-from typing import Any, AsyncIterator, Dict, List
+from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -23,10 +25,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s")
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s"
+)
 logger = logging.getLogger("velura.support-chat")
 
-COORDINATOR_URL = os.getenv("COORDINATOR_URL", "http://coordinator.aiops-agents.svc.cluster.local:8080").rstrip("/")
+COORDINATOR_URL = os.getenv(
+    "COORDINATOR_URL", "http://coordinator.aiops-agents.svc.cluster.local:8080"
+).rstrip("/")
 
 app = FastAPI(title="Velura Fraud Support Chat", version="2.0.0")
 app.add_middleware(
@@ -44,20 +50,20 @@ class Message(BaseModel):
 
 class ChatRequest(BaseModel):
     session_id: str = "anonymous"
-    messages: List[Message] = []
+    messages: list[Message] = []
 
 
 class ChatResponse(BaseModel):
     session_id: str
     reply: str
     reasoning: str = ""
-    sources: List[str] = []
+    sources: list[str] = []
     intent: str = "general"
     model: str = ""
 
 
 @app.get("/health")
-async def health() -> Dict[str, str]:
+async def health() -> dict[str, str]:
     return {"status": "ok", "coordinator": COORDINATOR_URL}
 
 
@@ -73,8 +79,8 @@ async def chat(req: ChatRequest) -> ChatResponse:
         async with httpx.AsyncClient(timeout=320.0) as client:
             resp = await client.post(f"{COORDINATOR_URL}/process", json=payload)
             resp.raise_for_status()
-            data: Dict[str, Any] = resp.json()
-    except Exception as e:  # noqa: BLE001
+            data: dict[str, Any] = resp.json()
+    except Exception as e:
         logger.exception("Chat request failed")
         raise HTTPException(status_code=502, detail=str(e)) from e
     return ChatResponse(
@@ -94,17 +100,19 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
     async def relay() -> AsyncIterator[bytes]:
         try:
             timeout = httpx.Timeout(connect=5.0, read=320.0, write=30.0, pool=5.0)
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                async with client.stream("POST", f"{COORDINATOR_URL}/process/stream", json=payload) as resp:
-                    if resp.status_code >= 400:
-                        body = (await resp.aread()).decode("utf-8", "replace")[:500]
-                        yield f"data: {json.dumps({'type': 'error', 'message': f'coordinator HTTP {resp.status_code}: {body}'})}\n\n".encode()
-                        yield b"data: [DONE]\n\n"
-                        return
-                    async for chunk in resp.aiter_bytes():
-                        if chunk:
-                            yield chunk
-        except Exception as e:  # noqa: BLE001
+            async with (
+                httpx.AsyncClient(timeout=timeout) as client,
+                client.stream("POST", f"{COORDINATOR_URL}/process/stream", json=payload) as resp,
+            ):
+                if resp.status_code >= 400:
+                    body = (await resp.aread()).decode("utf-8", "replace")[:500]
+                    yield f"data: {json.dumps({'type': 'error', 'message': f'coordinator HTTP {resp.status_code}: {body}'})}\n\n".encode()
+                    yield b"data: [DONE]\n\n"
+                    return
+                async for chunk in resp.aiter_bytes():
+                    if chunk:
+                        yield chunk
+        except Exception as e:
             logger.exception("Stream relay failed")
             yield f"data: {json.dumps({'type': 'error', 'message': f'relay error: {e}'})}\n\n".encode()
             yield b"data: [DONE]\n\n"
@@ -112,5 +120,9 @@ async def chat_stream(req: ChatRequest) -> StreamingResponse:
     return StreamingResponse(
         relay(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
     )

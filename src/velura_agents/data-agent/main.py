@@ -15,6 +15,7 @@ GET  /health                 liveness/readiness probe
 POST /query                  JSON: {"answer", "sources", "data"}
 POST /query/stream           SSE: meta / sources / reasoning / content / error / done
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +23,8 @@ import json
 import logging
 import os
 import re
-from typing import Any, AsyncIterator, Dict, List, Optional
+from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
 import trino
@@ -32,11 +34,17 @@ from fastapi.responses import StreamingResponse
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 
-logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s")
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s"
+)
 logger = logging.getLogger("velura.data-agent")
 
-SCORING_API_URL = os.getenv("SCORING_API_URL", "http://scoring-api.risk-hotpath.svc.cluster.local:8000").rstrip("/")
-MLFLOW_URL = os.getenv("MLFLOW_URL", "http://mlflow.data-platform.svc.cluster.local:5000").rstrip("/")
+SCORING_API_URL = os.getenv(
+    "SCORING_API_URL", "http://scoring-api.risk-hotpath.svc.cluster.local:8000"
+).rstrip("/")
+MLFLOW_URL = os.getenv("MLFLOW_URL", "http://mlflow.data-platform.svc.cluster.local:5000").rstrip(
+    "/"
+)
 TRINO_HOST = os.getenv("TRINO_HOST", "trino.data-platform.svc.cluster.local")
 TRINO_PORT = int(os.getenv("TRINO_PORT", "8080"))
 TRINO_USER = os.getenv("TRINO_USER", "data-agent")
@@ -96,7 +104,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-_client: Optional[AsyncOpenAI] = None
+_client: AsyncOpenAI | None = None
 
 
 def llm_client() -> AsyncOpenAI:
@@ -119,8 +127,15 @@ class QueryRequest(BaseModel):
 # --------------------------------------------------------------------------- #
 # Evidence sources
 # --------------------------------------------------------------------------- #
-def _trino_query(sql: str, limit_rows: int = 50) -> Dict[str, Any]:
-    conn = trino.dbapi.connect(host=TRINO_HOST, port=TRINO_PORT, user=TRINO_USER, http_scheme="http", catalog="lakehouse", schema="card_fraud")
+def _trino_query(sql: str, limit_rows: int = 50) -> dict[str, Any]:
+    conn = trino.dbapi.connect(
+        host=TRINO_HOST,
+        port=TRINO_PORT,
+        user=TRINO_USER,
+        http_scheme="http",
+        catalog="lakehouse",
+        schema="card_fraud",
+    )
     try:
         cur = conn.cursor()
         cur.execute(sql)
@@ -131,11 +146,11 @@ def _trino_query(sql: str, limit_rows: int = 50) -> Dict[str, Any]:
         conn.close()
 
 
-async def _run_trino(sql: str, limit_rows: int = 50) -> Dict[str, Any]:
+async def _run_trino(sql: str, limit_rows: int = 50) -> dict[str, Any]:
     return await asyncio.to_thread(_trino_query, sql, limit_rows)
 
 
-def _fmt_rows(res: Dict[str, Any]) -> str:
+def _fmt_rows(res: dict[str, Any]) -> str:
     cols = res.get("columns") or []
     rows = res.get("rows") or []
     if not cols:
@@ -146,7 +161,7 @@ def _fmt_rows(res: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-async def _ev_table_counts() -> Dict[str, Any]:
+async def _ev_table_counts() -> dict[str, Any]:
     parts = [
         f"(SELECT '{t}' AS tbl, COUNT(*) AS cnt FROM lakehouse.card_fraud.{t})" for t in CDC_TABLES
     ]
@@ -155,7 +170,7 @@ async def _ev_table_counts() -> Dict[str, Any]:
     return res
 
 
-async def _ev_fact_summary() -> Dict[str, Any]:
+async def _ev_fact_summary() -> dict[str, Any]:
     sql = (
         "SELECT COUNT(*) AS cnt, MIN(txn_ts) AS min_ts, MAX(txn_ts) AS max_ts, "
         "ROUND(SUM(amount_vnd) / 1e6, 2) AS total_million_vnd "
@@ -163,22 +178,24 @@ async def _ev_fact_summary() -> Dict[str, Any]:
     )
     try:
         return await _run_trino(sql, 5)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 - tool failure must degrade gracefully
         return {"error": str(exc)}
 
 
-async def _ev_sample(table: str) -> Dict[str, Any]:
+async def _ev_sample(table: str) -> dict[str, Any]:
     return await _run_trino(f"SELECT * FROM lakehouse.card_fraud.{table} LIMIT 5", 5)
 
 
-async def _ev_mlflow() -> Dict[str, Any]:
+async def _ev_mlflow() -> dict[str, Any]:
     async with httpx.AsyncClient(timeout=15.0) as client:
-        out: Dict[str, Any] = {}
+        out: dict[str, Any] = {}
         try:
-            r = await client.get(f"{MLFLOW_URL}/api/2.0/mlflow/experiments/search", params={"max_results": 50})
+            r = await client.get(
+                f"{MLFLOW_URL}/api/2.0/mlflow/experiments/search", params={"max_results": 50}
+            )
             r.raise_for_status()
             out["experiments"] = [e.get("name") for e in r.json().get("experiments", [])]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - tool failure must degrade gracefully
             out["experiments_error"] = str(exc)
         try:
             r = await client.get(
@@ -186,26 +203,26 @@ async def _ev_mlflow() -> Dict[str, Any]:
             )
             r.raise_for_status()
             out["registered_models"] = [m.get("name") for m in r.json().get("models", [])]
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - tool failure must degrade gracefully
             out["registered_models_error"] = str(exc)
     return out
 
 
-async def _ev_scoring(question: str) -> Dict[str, Any]:
+async def _ev_scoring(question: str) -> dict[str, Any]:
     """Score a sample authorization using real CDC identifiers (card/customer/merchant)."""
     m_card = re.search(r"(card[_-][A-Za-z0-9]+)", question)
     card_id = m_card.group(1) if m_card else os.getenv("SCORING_SAMPLE_CARD_ID", "card_0318194d")
     customer_id = os.getenv("SCORING_SAMPLE_CUSTOMER_ID", "cust_002a1810")
     merchant_id = os.getenv("SCORING_SAMPLE_MERCHANT_ID", "mer_3d02e921")
-    m_amt = re.search(r"(\d[\d\.,]{3,})\s*(vnd|đ|dong|đồng)?", question, re.I)
+    m_amt = re.search(r"(\d[\d\.,]{3,})\s*(vnd|đ|dong|đồng)?", question, re.IGNORECASE)
     amount = 1500000
     if m_amt:
         try:
             val = int(float(m_amt.group(1).replace(".", "").replace(",", "")))
             if 1000 <= val <= 500_000_000:
                 amount = val
-        except Exception:  # noqa: BLE001
-            pass
+        except (TypeError, ValueError):
+            logger.debug("could not parse amount from question: %r", m_amt.group(1))
     payload = {
         "auth_id": f"agent-sample-{int(asyncio.get_event_loop().time() * 1000) % 1000000}",
         "card_id": card_id,
@@ -225,23 +242,82 @@ async def _ev_scoring(question: str) -> Dict[str, Any]:
             if r.status_code >= 400:
                 return {"error": f"HTTP {r.status_code}: {r.text[:300]}", "request": payload}
             return {"request": payload, "response": r.json()}
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - tool failure must degrade gracefully
             return {"error": str(exc), "request": payload}
 
 
-async def gather_evidence(question: str) -> Dict[str, Any]:
+async def gather_evidence(question: str) -> dict[str, Any]:
     """Collect evidence blocks relevant to the question."""
     q = question.lower()
-    blocks: List[str] = []
-    sources: List[str] = []
-    data: Dict[str, Any] = {}
+    blocks: list[str] = []
+    sources: list[str] = []
+    data: dict[str, Any] = {}
 
-    tasks: List[asyncio.Future] = []
+    tasks: list[asyncio.Future] = []
 
-    want_counts = any(k in q for k in ["count", "how many", "bao nhiêu", "bao nhieu", "tổng", "tong", "table", "bảng", "bang", "overview", "tổng quan", "tong quan", "customer", "account", "card", "merchant", "dispute", "khách", "tài khoản", "thẻ", "tranh chấp", "rows", "record"])
-    want_fact = any(k in q for k in ["transaction", "giao dịch", "giao dich", "fact", "revenue", "amount", "số tiền", "so tien", "volume", "total"])
-    want_score = any(k in q for k in ["score", "fraud score", "điểm", "diem", "risk", "rủi ro", "rui ro", "decision", "quyết định", "quyet dinh", "scoring"])
-    want_models = any(k in q for k in ["model", "mlflow", "experiment", "champion", "version", "phiên bản", "phien ban"])
+    want_counts = any(
+        k in q
+        for k in [
+            "count",
+            "how many",
+            "bao nhiêu",
+            "bao nhieu",
+            "tổng",
+            "tong",
+            "table",
+            "bảng",
+            "bang",
+            "overview",
+            "tổng quan",
+            "tong quan",
+            "customer",
+            "account",
+            "card",
+            "merchant",
+            "dispute",
+            "khách",
+            "tài khoản",
+            "thẻ",
+            "tranh chấp",
+            "rows",
+            "record",
+        ]
+    )
+    want_fact = any(
+        k in q
+        for k in [
+            "transaction",
+            "giao dịch",
+            "giao dich",
+            "fact",
+            "revenue",
+            "amount",
+            "số tiền",
+            "so tien",
+            "volume",
+            "total",
+        ]
+    )
+    want_score = any(
+        k in q
+        for k in [
+            "score",
+            "fraud score",
+            "điểm",
+            "diem",
+            "risk",
+            "rủi ro",
+            "rui ro",
+            "decision",
+            "quyết định",
+            "quyet dinh",
+            "scoring",
+        ]
+    )
+    want_models = any(
+        k in q
+        for k in ["model", "mlflow", "experiment", "champion", "version", "phiên bản", "phien ban"]
+    )
 
     if want_counts:
         tasks.append(asyncio.ensure_future(_ev_table_counts()))
@@ -258,7 +334,24 @@ async def gather_evidence(question: str) -> Dict[str, Any]:
         if k in q:
             sample_table = t
             break
-    if sample_table and any(k in q for k in ["sample", "example", "show", "list", "xem", "ví dụ", "vi du", "liệt kê", "liet ke", "top", "detail", "chi tiết", "chi tiet"]):
+    if sample_table and any(
+        k in q
+        for k in [
+            "sample",
+            "example",
+            "show",
+            "list",
+            "xem",
+            "ví dụ",
+            "vi du",
+            "liệt kê",
+            "liet ke",
+            "top",
+            "detail",
+            "chi tiết",
+            "chi tiet",
+        ]
+    ):
         tasks.append(asyncio.ensure_future(_ev_sample(sample_table)))
 
     if not tasks:
@@ -281,7 +374,10 @@ async def gather_evidence(question: str) -> Dict[str, Any]:
             blocks.append(f"#### Row counts per table\nTrino error: {r}")
         else:
             data["table_counts"] = r
-            blocks.append("#### Row counts in lakehouse.card_fraud (CDC mirror of core banking DB)\n" + _fmt_rows(r))
+            blocks.append(
+                "#### Row counts in lakehouse.card_fraud (CDC mirror of core banking DB)\n"
+                + _fmt_rows(r)
+            )
             sources.append("lakehouse.card_fraud")
     if want_fact:
         r = _next()
@@ -298,8 +394,9 @@ async def gather_evidence(question: str) -> Dict[str, Any]:
             blocks.append(f"#### Scoring API\nError: {r}")
         else:
             blocks.append(
-                "#### Scoring API sample (POST %s/v1/score)\nRequest: %s\nResponse: %s"
-                % (SCORING_API_URL, json.dumps(r.get("request"), ensure_ascii=False), json.dumps(r.get("response", r.get("error")), ensure_ascii=False, default=str))
+                f"#### Scoring API sample (POST {SCORING_API_URL}/v1/score)\n"
+                f"Request: {json.dumps(r.get('request'), ensure_ascii=False)}\n"
+                f"Response: {json.dumps(r.get('response', r.get('error')), ensure_ascii=False, default=str)}"
             )
             sources.append("scoring-api.risk-hotpath")
     if want_models:
@@ -310,19 +407,40 @@ async def gather_evidence(question: str) -> Dict[str, Any]:
         else:
             blocks.append("#### MLflow\n" + json.dumps(r, ensure_ascii=False, default=str))
             sources.append("mlflow.data-platform")
-    if sample_table and any(k in q for k in ["sample", "example", "show", "list", "xem", "ví dụ", "vi du", "liệt kê", "liet ke", "top", "detail", "chi tiết", "chi tiet"]):
+    if sample_table and any(
+        k in q
+        for k in [
+            "sample",
+            "example",
+            "show",
+            "list",
+            "xem",
+            "ví dụ",
+            "vi du",
+            "liệt kê",
+            "liet ke",
+            "top",
+            "detail",
+            "chi tiết",
+            "chi tiet",
+        ]
+    ):
         r = _next()
         data[f"sample_{sample_table}"] = r
         if isinstance(r, Exception):
-            blocks.append(f"#### Sample rows from lakehouse.card_fraud.{sample_table}\nTrino error: {r}")
+            blocks.append(
+                f"#### Sample rows from lakehouse.card_fraud.{sample_table}\nTrino error: {r}"
+            )
         else:
-            blocks.append(f"#### Sample rows from lakehouse.card_fraud.{sample_table}\n" + _fmt_rows(r))
+            blocks.append(
+                f"#### Sample rows from lakehouse.card_fraud.{sample_table}\n" + _fmt_rows(r)
+            )
             sources.append(f"lakehouse.card_fraud.{sample_table}")
 
     return {"blocks": blocks, "sources": sorted(set(sources)), "data": data}
 
 
-async def _stream_llm(question: str, blocks: List[str]) -> AsyncIterator[Dict[str, Any]]:
+async def _stream_llm(question: str, blocks: list[str]) -> AsyncIterator[dict[str, Any]]:
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "system", "content": "DATA EVIDENCE (authoritative):\n\n" + "\n\n".join(blocks)},
@@ -351,20 +469,25 @@ async def _stream_llm(question: str, blocks: List[str]) -> AsyncIterator[Dict[st
             yield {"type": "content", "delta": content}
 
 
-def _sse(payload: Dict[str, Any]) -> bytes:
-    return f"data: {json.dumps(payload, ensure_ascii=False, default=str)}\n\n".encode("utf-8")
+def _sse(payload: dict[str, Any]) -> bytes:
+    return f"data: {json.dumps(payload, ensure_ascii=False, default=str)}\n\n".encode()
 
 
 @app.get("/health")
-async def health() -> Dict[str, Any]:
-    return {"status": "ok", "model": NVIDIA_MODEL, "trino": f"{TRINO_HOST}:{TRINO_PORT}", "llm_key_configured": bool(NVIDIA_API_KEY)}
+async def health() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "model": NVIDIA_MODEL,
+        "trino": f"{TRINO_HOST}:{TRINO_PORT}",
+        "llm_key_configured": bool(NVIDIA_API_KEY),
+    }
 
 
 @app.post("/query")
-async def query(req: QueryRequest) -> Dict[str, Any]:
+async def query(req: QueryRequest) -> dict[str, Any]:
     ev = await gather_evidence(req.question)
-    reasoning_parts: List[str] = []
-    content_parts: List[str] = []
+    reasoning_parts: list[str] = []
+    content_parts: list[str] = []
     error = None
     try:
         async for e in _stream_llm(req.question, ev["blocks"]):
@@ -372,7 +495,7 @@ async def query(req: QueryRequest) -> Dict[str, Any]:
                 reasoning_parts.append(e["delta"])
             else:
                 content_parts.append(e["delta"])
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.exception("LLM call failed")
         error = str(exc)
     answer = "".join(content_parts).strip() or ("LLM error: " + error if error else "")
@@ -392,13 +515,13 @@ async def query_stream(req: QueryRequest) -> StreamingResponse:
         yield _sse({"type": "meta", "session_id": req.session_id, "model": NVIDIA_MODEL})
         try:
             ev = await gather_evidence(req.question)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - tool failure must degrade gracefully
             ev = {"blocks": [f"Evidence error: {exc}"], "sources": [], "data": {}}
         yield _sse({"type": "sources", "sources": ev["sources"]})
         try:
             async for e in _stream_llm(req.question, ev["blocks"]):
                 yield _sse(e)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.exception("LLM streaming failed")
             yield _sse({"type": "error", "message": f"LLM error: {exc}"})
         yield _sse({"type": "done"})
@@ -407,5 +530,9 @@ async def query_stream(req: QueryRequest) -> StreamingResponse:
     return StreamingResponse(
         gen(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
     )
