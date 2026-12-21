@@ -682,5 +682,20 @@ def test_card_fraud_platform_cdc_and_ansible() -> None:
 
     for pb in ("register-debezium.yml", "verify-debezium.yml", "verify-card-fraud-platform.yml"):
         assert (REPO_ROOT / "automation/ansible/playbooks" / pb).is_file()
+    assert (REPO_ROOT / "automation/ansible/files/trino_count.py").is_file()
+    # Deletes are captured as tombstone-free CDC events (__op=d, __deleted=true).
+    assert '"transforms.unwrap.delete.handling.mode": "rewrite"' in reg
+    for t in ("customers", "accounts", "cards", "merchants", "ref_province_mapping", "disputes"):
+        schema = json.loads(
+            (REPO_ROOT / f"k8s/streaming-data/schemas/velura.cdc.core-banking.public.{t}-value.json").read_text(encoding="utf-8")
+        )
+        assert "__deleted" in schema["properties"]
+        assert "__op" in schema["properties"]
+    # Trino must admit the Ansible Semaphore verification pod, and the
+    # card_fraud namespace is created by the lakehouse bootstrap (HMS lacks s3://).
+    lakehouse = (REPO_ROOT / "k8s/data-platform/11-lakehouse.yaml").read_text(encoding="utf-8")
+    assert "ansible-semaphore" in lakehouse
+    bootstrap = (REPO_ROOT / "k8s/data-platform/13-lakehouse-bootstrap.yaml").read_text(encoding="utf-8")
+    assert "CREATE SCHEMA IF NOT EXISTS lakehouse.card_fraud" in bootstrap
     dag = (REPO_ROOT / "airflow/dags/card_fraud_cdc_health.py").read_text(encoding="utf-8")
     assert 'dag_id="card_fraud_cdc_health"' in dag

@@ -26,7 +26,7 @@
   "transforms": "unwrap",
   "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
   "transforms.unwrap.drop.tombstones": "true",
-  "transforms.unwrap.delete.handling.mode": "drop",
+  "transforms.unwrap.delete.handling.mode": "rewrite",
   "transforms.unwrap.add.fields": "op,ts_ms",
   "transforms.unwrap.add.fields.prefix": "__"
 }

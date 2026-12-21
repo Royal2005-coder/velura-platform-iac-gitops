@@ -1,37 +1,37 @@
 ---
 # Verify the card-fraud-platform CDC tables are queryable in the Velura
 # lakehouse through Trino (Iceberg schema card_fraud) and non-empty.
+# Trino answers /v1/statement asynchronously (nextUri paging), so the query is
+# executed by files/trino_count.py which follows the paging protocol.
 - name: Verify card-fraud-platform CDC lakehouse tables in Trino
   hosts: localhost
   gather_facts: false
   tasks:
     - name: Query row count per CDC table
-      ansible.builtin.uri:
-        url: "{{ trino_url }}/v1/statement"
-        method: POST
-        headers:
-          X-Trino-User: svc_ansible
-          X-Trino-Catalog: lakehouse
-          X-Trino-Schema: card_fraud
-        body: "SELECT count(*) AS n FROM lakehouse.card_fraud.{{ item }}"
-        return_content: true
-        status_code: 200
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/../files/trino_count.py"
+          - "{{ trino_url }}"
+          - card_fraud
+          - "{{ item }}"
       register: trino_count
+      changed_when: false
+      failed_when: false
+      retries: 6
+      delay: 5
+      until: trino_count.rc == 0
       loop: "{{ cdc_tables }}"
       loop_control:
         label: "{{ item }}"
-      until: trino_count.json is defined and (trino_count.json.data is defined or trino_count.json.error is defined)
-      retries: 30
-      delay: 1
 
     - name: Assert every CDC table has rows and no query error
       ansible.builtin.assert:
         that:
-          - item.json.error is not defined
-          - item.json.data is defined
-          - item.json.data[0][0] | int > 0
-        success_msg: "{{ item.item }}: {{ item.json.data[0][0] }} rows"
-        fail_msg: "{{ item.item }}: {{ item.json }}"
+          - item.rc == 0
+          - (item.stdout | from_json).rows | int > 0
+        success_msg: "{{ item.item }}: {{ (item.stdout | from_json).rows }} rows"
+        fail_msg: "{{ item.item }}: rc={{ item.rc }} out={{ item.stdout }} err={{ item.stderr }}"
       loop: "{{ trino_count.results }}"
       loop_control:
         label: "{{ item.item }}"
