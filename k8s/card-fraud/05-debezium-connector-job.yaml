@@ -1,0 +1,172 @@
+# Idempotent registration of the Debezium PostgreSQL connector for the
+# card-fraud core banking source. Waits until the seed Job has populated the
+# source tables, then PUTs the connector config into the Debezium Connect REST
+# API and waits for RUNNING state. Password is resolved inside the worker via
+# Kafka Connect's EnvVarConfigProvider (${env:CORE_DB_PASSWORD}).
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: debezium-connector-config
+  namespace: card-fraud
+  labels:
+    app.kubernetes.io/part-of: card-fraud-platform
+data:
+  connector.json: |
+    {
+      "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+      "tasks.max": "1",
+      "database.hostname": "core-banking-db.card-fraud.svc.cluster.local",
+      "database.port": "5432",
+      "database.user": "core_banking",
+      "database.password": "${env:CORE_DB_PASSWORD}",
+      "database.dbname": "core_banking",
+      "topic.prefix": "velura.cdc.core-banking",
+      "schema.include.list": "public",
+      "table.include.list": "public.customers,public.accounts,public.cards,public.merchants,public.ref_province_mapping,public.disputes",
+      "plugin.name": "pgoutput",
+      "slot.name": "velura_core_banking",
+      "publication.name": "velura_core_banking_pub",
+      "publication.autocreate.mode": "filtered",
+      "snapshot.mode": "initial",
+      "snapshot.locking.mode": "minimal",
+      "tombstones.on.delete": "false",
+      "include.schema.changes": "false",
+      "decimal.handling.mode": "string",
+      "schema.history.internal.kafka.bootstrap.servers": "velura-kafka-kafka-bootstrap.streaming-data.svc.cluster.local:9092",
+      "schema.history.internal.kafka.topic": "velura-debezium-schema-history",
+      "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+      "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+      "value.converter.schemas.enable": "false",
+      "transforms": "unwrap",
+      "transforms.unwrap.type": "io.debezium.transforms.ExtractNewRecordState",
+      "transforms.unwrap.drop.tombstones": "true",
+      "transforms.unwrap.delete.handling.mode": "drop",
+      "transforms.unwrap.add.fields": "op,ts_ms",
+      "transforms.unwrap.add.fields.prefix": "__"
+    }
+  register.sh: |
+    #!/bin/sh
+    set -eu
+    CONNECT="http://velura-debezium-connect.card-fraud.svc.cluster.local:8083"
+    NAME="velura-core-banking-cdc"
+    echo "registering connector $NAME at $CONNECT"
+    code=$(curl -sS -o /tmp/register.out -w '%{http_code}' -X PUT \
+      -H 'Content-Type: application/json' \
+      --data-binary @/config/connector.json \
+      "$CONNECT/connectors/$NAME/config")
+    echo "PUT /connectors/$NAME/config -> HTTP $code"
+    cat /tmp/register.out; echo
+    case "$code" in 200|201) ;; *) echo "connector registration failed" >&2; exit 1;; esac
+    i=0
+    while [ "$i" -lt 60 ]; do
+      status=$(curl -sS "$CONNECT/connectors/$NAME/status" || true)
+      state=$(printf '%s' "$status" | sed -n 's/.*"connector":{[^}]*"state":"\([A-Z]*\)".*/\1/p')
+      echo "connector state: ${state:-unknown}"
+      if [ "$state" = "RUNNING" ]; then
+        printf '%s\n' "$status"
+        exit 0
+      fi
+      if [ "$state" = "FAILED" ]; then
+        echo "connector FAILED: $status" >&2
+        exit 1
+      fi
+      i=$((i + 1)); sleep 5
+    done
+    echo "connector did not reach RUNNING in time" >&2
+    exit 1
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: debezium-register-connector
+  namespace: card-fraud
+  labels:
+    app.kubernetes.io/name: debezium-register-connector
+    app.kubernetes.io/part-of: card-fraud-platform
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: debezium-register-connector
+        app.kubernetes.io/part-of: card-fraud-platform
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: wait-seed
+          image: postgres:16-bookworm
+          command:
+            - sh
+            - -c
+            - |
+              until [ "$(psql -h core-banking-db.card-fraud.svc.cluster.local -U core_banking -d core_banking -tAc "SELECT count(*) FROM seed_metadata WHERE status='complete'" 2>/dev/null)" = "1" ]; do
+                echo "waiting for core_banking seed..."; sleep 3;
+              done
+          env:
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: card-fraud-db-credentials, key: password}}
+            - {name: HOME, value: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+        - name: wait-connect
+          image: curlimages/curl:8.11.1
+          command:
+            - sh
+            - -c
+            - |
+              until curl -fsS http://velura-debezium-connect.card-fraud.svc.cluster.local:8083/connectors >/dev/null 2>&1; do
+                echo "waiting for Debezium Connect REST API..."; sleep 3;
+              done
+          env:
+            - {name: HOME, value: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+      containers:
+        - name: register
+          image: curlimages/curl:8.11.1
+          command: ["/bin/sh", "/scripts/register.sh"]
+          env:
+            - {name: HOME, value: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 150m, memory: 96Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: debezium-connector-config, items: [{key: connector.json, path: connector.json}]}
+        - name: scripts
+          configMap: {name: debezium-connector-config, items: [{key: register.sh, path: register.sh}], defaultMode: 0555}
+        - name: tmp
+          emptyDir: {}

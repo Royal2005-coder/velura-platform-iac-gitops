@@ -1,0 +1,221 @@
+# Ansible automation service for the Velura data platform: Semaphore UI
+# (semaphoreui/semaphore) with a BoltDB on a PVC. It is the control plane for
+# the card-fraud-platform Ansible playbooks in automation/ansible/ (register /
+# verify Debezium CDC, verify Trino lakehouse tables). SSO via oauth2-proxy
+# (Keycloak realm velura, role developer) at https://ansible.royalai.dev.
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: ansible-semaphore-secrets
+  namespace: data-platform
+spec:
+  refreshInterval: 15m
+  secretStoreRef:
+    name: velura-data-platform
+    kind: ClusterSecretStore
+  target:
+    name: ansible-semaphore-secrets
+    creationPolicy: Owner
+  data:
+    - secretKey: admin-password
+      remoteRef:
+        key: data-platform/ansible
+        property: admin-password
+    - secretKey: access-key-encryption
+      remoteRef:
+        key: data-platform/ansible
+        property: access-key-encryption
+    - secretKey: cookie-hash
+      remoteRef:
+        key: data-platform/ansible
+        property: cookie-hash
+    - secretKey: cookie-encryption
+      remoteRef:
+        key: data-platform/ansible
+        property: cookie-encryption
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ansible-semaphore-data
+  namespace: data-platform
+  labels:
+    app.kubernetes.io/name: ansible-semaphore
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ansible-semaphore
+  namespace: data-platform
+  labels:
+    app: ansible-semaphore
+    app.kubernetes.io/name: ansible-semaphore
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ansible-semaphore
+  template:
+    metadata:
+      labels:
+        app: ansible-semaphore
+        app.kubernetes.io/name: ansible-semaphore
+        app.kubernetes.io/part-of: velura-data-platform
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: semaphore
+          image: semaphoreui/semaphore:v2.10.43
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: http, containerPort: 3000}
+          env:
+            - {name: SEMAPHORE_DB_DIALECT, value: bolt}
+            - {name: SEMAPHORE_DB, value: /var/lib/semaphore/database.boltdb}
+            - {name: SEMAPHORE_ADMIN, value: admin}
+            - {name: SEMAPHORE_ADMIN_NAME, value: "Velura Admin"}
+            - {name: SEMAPHORE_ADMIN_EMAIL, value: admin@royalai.dev}
+            - name: SEMAPHORE_ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: ansible-semaphore-secrets, key: admin-password}}
+            - name: SEMAPHORE_ACCESS_KEY_ENCRYPTION
+              valueFrom: {secretKeyRef: {name: ansible-semaphore-secrets, key: access-key-encryption}}
+            - name: SEMAPHORE_COOKIE_HASH
+              valueFrom: {secretKeyRef: {name: ansible-semaphore-secrets, key: cookie-hash}}
+            - name: SEMAPHORE_COOKIE_ENCRYPTION
+              valueFrom: {secretKeyRef: {name: ansible-semaphore-secrets, key: cookie-encryption}}
+            - {name: SEMAPHORE_TMP_PATH, value: /tmp/semaphore}
+            - {name: HOME, value: /tmp}
+            - {name: ANSIBLE_HOST_KEY_CHECKING, value: "False"}
+          readinessProbe:
+            httpGet: {path: /api/ping, port: 3000}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/ping, port: 3000}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 320Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/semaphore}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: ansible-semaphore-data}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ansible-semaphore
+  namespace: data-platform
+  labels:
+    app.kubernetes.io/name: ansible-semaphore
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  type: ClusterIP
+  selector:
+    app: ansible-semaphore
+  ports:
+    - {name: http, port: 3000, targetPort: 3000}
+---
+# Keycloak SSO gate for Semaphore (ansible.royalai.dev).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy-ansible
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-ansible
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy-ansible
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy-ansible
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.8.1@sha256:d62e2d81c6f5048f652f67c302083be1272c181b971fad80e5a30ebe2b8b75d8
+          args:
+            - --provider=keycloak-oidc
+            - --client-id=oauth2-proxy
+            - --oidc-issuer-url=https://auth.royalai.dev/realms/velura
+            - --http-address=0.0.0.0:4180
+            - --upstream=http://ansible-semaphore.data-platform.svc.cluster.local:3000
+            - --redirect-url=https://ansible.royalai.dev/oauth2/callback
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --cookie-expire=24h
+            - --email-domain=*
+            - --allowed-role=developer
+            - --pass-basic-auth=false
+            - --pass-access-token=false
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          env:
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: oauth2-proxy-platform-credentials, key: client-secret}}
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom: {secretKeyRef: {name: oauth2-proxy-platform-credentials, key: cookie-secret}}
+          ports:
+            - {name: http, containerPort: 4180}
+          readinessProbe:
+            httpGet: {path: /ping, port: 4180}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /ping, port: 4180}
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 96Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy-ansible
+  namespace: data-platform
+  labels:
+    app: oauth2-proxy-ansible
+    app.kubernetes.io/part-of: velura-data-platform
+spec:
+  selector:
+    app: oauth2-proxy-ansible
+  ports:
+    - {name: http, port: 4180, targetPort: 4180}

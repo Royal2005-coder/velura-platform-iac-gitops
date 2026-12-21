@@ -1,0 +1,118 @@
+apiVersion: contracts.velura.io/v1
+kind: DataContract
+product: card-fraud
+owner: card-fraud-platform
+description: >-
+  Project #1 on the Velura data platform: the card-fraud-platform banking
+  project (cvinhnguyen/card-fraud-platform). Producer contract for the core
+  banking production PostgreSQL source captured by Debezium logical
+  replication (ExtractNewRecordState unwrapped) into Kafka CDC topics and the
+  Iceberg lakehouse `card_fraud` bronze tables consumed by dbt.
+stewards: [platform-team]
+
+topics:
+  - name: velura.cdc.core-banking.public.customers
+    partitions: 3
+    replicas: 3
+    retentionMs: 604800000
+    cleanupPolicy: delete
+    compressionType: producer
+    segmentBytes: 268435456
+    minInsyncReplicas: 2
+    schema: k8s/streaming-data/schemas/velura.cdc.core-banking.public.customers-value.json
+    owner: card-fraud-platform
+    description: Debezium CDC rows for core_banking.public.customers (SCD2 versions).
+  - name: velura.cdc.core-banking.public.accounts
+    partitions: 3
+    replicas: 3
+    retentionMs: 604800000
+    cleanupPolicy: delete
+    compressionType: producer
+    segmentBytes: 268435456
+    minInsyncReplicas: 2
+    schema: k8s/streaming-data/schemas/velura.cdc.core-banking.public.accounts-value.json
+    owner: card-fraud-platform
+    description: Debezium CDC rows for core_banking.public.accounts.
+  - name: velura.cdc.core-banking.public.cards
+    partitions: 3
+    replicas: 3
+    retentionMs: 604800000
+    cleanupPolicy: delete
+    compressionType: producer
+    segmentBytes: 268435456
+    minInsyncReplicas: 2
+    schema: k8s/streaming-data/schemas/velura.cdc.core-banking.public.cards-value.json
+    owner: card-fraud-platform
+    description: Debezium CDC rows for core_banking.public.cards.
+  - name: velura.cdc.core-banking.public.merchants
+    partitions: 3
+    replicas: 3
+    retentionMs: 604800000
+    cleanupPolicy: delete
+    compressionType: producer
+    segmentBytes: 268435456
+    minInsyncReplicas: 2
+    schema: k8s/streaming-data/schemas/velura.cdc.core-banking.public.merchants-value.json
+    owner: card-fraud-platform
+    description: Debezium CDC rows for core_banking.public.merchants.
+  - name: velura.cdc.core-banking.public.ref_province_mapping
+    partitions: 3
+    replicas: 3
+    retentionMs: 604800000
+    cleanupPolicy: delete
+    compressionType: producer
+    segmentBytes: 268435456
+    minInsyncReplicas: 2
+    schema: k8s/streaming-data/schemas/velura.cdc.core-banking.public.ref_province_mapping-value.json
+    owner: card-fraud-platform
+    description: Debezium CDC rows for core_banking.public.ref_province_mapping (63 -> 34 units).
+  - name: velura.cdc.core-banking.public.disputes
+    partitions: 3
+    replicas: 3
+    retentionMs: 604800000
+    cleanupPolicy: delete
+    compressionType: producer
+    segmentBytes: 268435456
+    minInsyncReplicas: 2
+    schema: k8s/streaming-data/schemas/velura.cdc.core-banking.public.disputes-value.json
+    owner: card-fraud-platform
+    description: Debezium CDC rows for core_banking.public.disputes (fraud labels with delay).
+
+datasets:
+  - name: core_banking_customers
+    layer: bronze
+    format: iceberg
+    path: iceberg://lakehouse.card_fraud.core_banking_customers
+    owner: card-fraud-platform
+  - name: core_banking_accounts
+    layer: bronze
+    format: iceberg
+    path: iceberg://lakehouse.card_fraud.core_banking_accounts
+    owner: card-fraud-platform
+  - name: core_banking_cards
+    layer: bronze
+    format: iceberg
+    path: iceberg://lakehouse.card_fraud.core_banking_cards
+    owner: card-fraud-platform
+  - name: core_banking_merchants
+    layer: bronze
+    format: iceberg
+    path: iceberg://lakehouse.card_fraud.core_banking_merchants
+    owner: card-fraud-platform
+  - name: core_banking_ref_province_mapping
+    layer: bronze
+    format: iceberg
+    path: iceberg://lakehouse.card_fraud.core_banking_ref_province_mapping
+    owner: card-fraud-platform
+  - name: core_banking_disputes
+    layer: bronze
+    format: iceberg
+    path: iceberg://lakehouse.card_fraud.core_banking_disputes
+    owner: card-fraud-platform
+
+dags:
+  - id: card_fraud_cdc_health
+    schedule: "*/30 * * * *"
+    owner: card-fraud-platform
+    source: airflow/dags/card_fraud_cdc_health.py
+    description: Verifies Debezium CDC freshness and row counts in the card_fraud lakehouse tables.

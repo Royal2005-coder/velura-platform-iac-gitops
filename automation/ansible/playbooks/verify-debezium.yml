@@ -1,0 +1,40 @@
+---
+# Verify the card-fraud-platform Debezium CDC connector is registered and
+# RUNNING. Run from the Ansible Semaphore service (data-platform namespace) or
+# locally with ansible-playbook -i inventory/hosts.yml playbooks/verify-debezium.yml
+- name: Verify Debezium CDC connector for the card-fraud core banking source
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Query Debezium Connect REST API for connector status
+      ansible.builtin.uri:
+        url: "{{ debezium_url }}/connectors/{{ connector_name }}/status"
+        method: GET
+        return_content: true
+        status_code: 200
+      register: connector_status
+
+    - name: Assert the connector and all tasks are RUNNING
+      ansible.builtin.assert:
+        that:
+          - connector_status.json.connector.state == 'RUNNING'
+          - connector_status.json.tasks | length > 0
+          - connector_status.json.tasks | map(attribute='state') | select('equalto', 'RUNNING') | list | length == connector_status.json.tasks | length
+        success_msg: "Debezium connector {{ connector_name }} is RUNNING ({{ connector_status.json.tasks | length }} task(s))"
+        fail_msg: "Debezium connector {{ connector_name }} is not healthy: {{ connector_status.json }}"
+
+    - name: List registered connectors
+      ansible.builtin.uri:
+        url: "{{ debezium_url }}/connectors"
+        method: GET
+        return_content: true
+        status_code: 200
+      register: connectors
+
+    - name: Show connector summary
+      ansible.builtin.debug:
+        msg:
+          connector: "{{ connector_name }}"
+          state: "{{ connector_status.json.connector.state }}"
+          tasks: "{{ connector_status.json.tasks | map(attribute='state') | list }}"
+          registered: "{{ connectors.json }}"

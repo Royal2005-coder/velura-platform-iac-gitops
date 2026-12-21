@@ -279,3 +279,26 @@ spec:
   sourceRef:
     kind: GitRepository
     name: velura-platform
+---
+# Project #1 on the data platform: the card-fraud-platform banking project.
+# Source core-banking PostgreSQL DB + seed Job + Debezium CDC producer +
+# connector registration Job (namespace card-fraud), plus the Debezium
+# internal topics in streaming-data. CDC data topics/schemas/Iceberg sink
+# connectors come from contracts/card-fraud.yaml via the streaming overlays.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: velura-card-fraud
+  namespace: flux-data-platform
+spec:
+  dependsOn:
+    - name: velura-data-platform-core
+    - name: velura-kafka
+  interval: 2m0s
+  retryInterval: 1m0s
+  path: ./k8s/clusters/velura/overlays/card-fraud
+  prune: true
+  serviceAccountName: flux-data-platform
+  sourceRef:
+    kind: GitRepository
+    name: velura-platform

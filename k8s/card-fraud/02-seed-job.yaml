@@ -1,0 +1,79 @@
+# One-shot, idempotent seed of the core_banking PostgreSQL source with the
+# card-fraud-platform generator fixtures (6 tables: customers, accounts,
+# cards, merchants, ref_province_mapping, disputes). Runs after the DB is
+# ready; the Debezium connector registration Job waits for the
+# seed_metadata marker before starting its initial snapshot.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: core-banking-seed
+  namespace: card-fraud
+  labels:
+    app.kubernetes.io/name: core-banking-seed
+    app.kubernetes.io/part-of: card-fraud-platform
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: core-banking-seed
+        app.kubernetes.io/part-of: card-fraud-platform
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      imagePullSecrets: [{name: ghcr-pull}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: wait-for-db
+          image: postgres:16-bookworm
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h core-banking-db.card-fraud.svc.cluster.local -p 5432 -U core_banking -d core_banking; do
+                echo "waiting for core-banking-db..."; sleep 3;
+              done
+          env:
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: card-fraud-db-credentials, key: password}}
+            - {name: HOME, value: /tmp}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+      containers:
+        - name: seed
+          image: ghcr.io/royal2005-coder/card-fraud-seed:1.0.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: DB_HOST, value: core-banking-db.card-fraud.svc.cluster.local}
+            - {name: DB_PORT, value: "5432"}
+            - {name: DB_NAME, value: core_banking}
+            - {name: DB_USER, value: core_banking}
+            - name: DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: card-fraud-db-credentials, key: password}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}

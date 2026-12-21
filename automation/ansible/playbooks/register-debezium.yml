@@ -1,0 +1,35 @@
+---
+# Idempotently register/update the card-fraud-platform Debezium connector via
+# the Connect REST API (same config as k8s/card-fraud/05-debezium-connector-job.yaml).
+- name: Register the card-fraud core banking Debezium connector
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Load connector configuration
+      ansible.builtin.set_fact:
+        connector_config: "{{ lookup('file', playbook_dir ~ '/../files/connector.json') | from_json }}"
+
+    - name: PUT connector configuration
+      ansible.builtin.uri:
+        url: "{{ debezium_url }}/connectors/{{ connector_name }}/config"
+        method: PUT
+        body_format: json
+        body: "{{ connector_config }}"
+        return_content: true
+        status_code: [200, 201]
+      register: registered
+
+    - name: Wait for connector RUNNING
+      ansible.builtin.uri:
+        url: "{{ debezium_url }}/connectors/{{ connector_name }}/status"
+        method: GET
+        return_content: true
+        status_code: 200
+      register: connector_status
+      until: connector_status.json.connector.state == 'RUNNING'
+      retries: 24
+      delay: 5
+
+    - name: Report connector state
+      ansible.builtin.debug:
+        msg: "{{ connector_name }} -> {{ connector_status.json.connector.state }} ({{ connector_status.json.tasks | map(attribute='state') | list }})"

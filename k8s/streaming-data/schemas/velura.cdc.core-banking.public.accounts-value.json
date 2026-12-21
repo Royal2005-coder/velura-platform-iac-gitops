@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": true,
+  "description": "Debezium ExtractNewRecordState payload for core_banking.public.accounts (card-fraud-platform)",
+  "properties": {
+    "__op": {
+      "description": "Debezium change operation (c/r/u/d)",
+      "type": "string"
+    },
+    "__ts_ms": {
+      "description": "Debezium change timestamp in epoch milliseconds",
+      "type": "integer"
+    },
+    "account_id": {
+      "type": "string"
+    },
+    "account_type": {
+      "type": "string"
+    },
+    "credit_limit": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "customer_id": {
+      "type": "string"
+    },
+    "open_ts": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "account_id",
+    "customer_id",
+    "__op"
+  ],
+  "title": "velura.cdc.core-banking.public.accounts",
+  "type": "object"
+}

@@ -37,3 +37,18 @@ metadata:
     pod-security.kubernetes.io/enforce-version: latest
     pod-security.kubernetes.io/warn: restricted
     pod-security.kubernetes.io/audit: restricted
+---
+# Project #1 on the Velura data platform: the card-fraud-platform banking
+# project (source core-banking DB, Debezium CDC producer, seed/verification
+# Jobs). Hardened to Pod Security restricted + tenant guard (ClusterIP only).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: card-fraud
+  labels:
+    velura.io/plane: card-fraud
+    velura.io/guard: enforced
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

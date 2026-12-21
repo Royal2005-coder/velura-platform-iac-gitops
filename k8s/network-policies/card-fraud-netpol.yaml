@@ -1,0 +1,95 @@
+# Zero-trust network policy for the card-fraud-platform project namespace:
+# default deny + DNS, then an explicit allow matrix for the core banking
+# source DB, Debezium Connect and its Kafka egress.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: card-fraud
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-coredns-egress
+  namespace: card-fraud
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: card-fraud-allow-matrix
+  namespace: card-fraud
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Same-namespace: seed Job, register Job and Debezium worker -> Postgres
+    # (5432) and Debezium REST API (8083).
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 8083
+    # Redpanda Console (streaming-data) -> Debezium Connect REST API (connectors view).
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: streaming-data
+      ports:
+        - protocol: TCP
+          port: 8083
+    # Ansible Semaphore (data-platform) -> Debezium Connect REST API for the
+    # register/verify playbooks.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data-platform
+      ports:
+        - protocol: TCP
+          port: 8083
+  egress:
+    # Same-namespace: seed/register Jobs -> Postgres (5432) and Debezium (8083);
+    # Debezium -> Postgres logical replication (5432).
+    - to:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 8083
+    # Debezium Connect -> Strimzi Kafka brokers (streaming-data).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: streaming-data
+      ports:
+        - protocol: TCP
+          port: 9092
+        - protocol: TCP
+          port: 9093

@@ -31,7 +31,11 @@ WORKLOAD_NAMESPACES = {
 FLUX_FLEET_NAMESPACES = {"flux-data-platform", "flux-banking", "flux-aiops"}
 # Data platform workloads (MLflow, Airflow, tunnels) live outside the core zero-trust set.
 PLATFORM_NAMESPACES = {"data-platform"}
-EXPECTED_NAMESPACES = {"flux-system"} | NON_FLUX_NAMESPACES | FLUX_FLEET_NAMESPACES | PLATFORM_NAMESPACES
+# Project #1 on the data platform: the card-fraud-platform banking project.
+PROJECT_NAMESPACES = {"card-fraud"}
+EXPECTED_NAMESPACES = (
+    {"flux-system"} | NON_FLUX_NAMESPACES | FLUX_FLEET_NAMESPACES | PLATFORM_NAMESPACES | PROJECT_NAMESPACES
+)
 # ML/AI workload namespaces declared in k8s/namespaces/psa-workload-namespaces.yaml
 # and hardened to Pod Security restricted.
 PSA_WORKLOAD_NAMESPACES = {"kserve", "kubeflow", "velura-sim"}
@@ -276,6 +280,7 @@ def test_kyverno_policies_and_eso_vault_secrets() -> None:
         "data-platform",
         "datahub",
         "observability",
+        "card-fraud",
     }
 
     banking_es = next(es for es in ext_secrets if es["metadata"]["namespace"] == "banking-core")
@@ -289,7 +294,7 @@ def test_kyverno_policies_and_eso_vault_secrets() -> None:
     # Data-platform secrets come from Vault through per-namespace stores; none of the
     # manifests may inline literal secret values (only remoteRef data or templates).
     for es in ext_secrets:
-        if es["metadata"]["namespace"] not in {"data-platform", "datahub", "observability"}:
+        if es["metadata"]["namespace"] not in {"data-platform", "datahub", "observability", "card-fraud"}:
             continue
         store = es["spec"]["secretStoreRef"]["name"]
         assert store == f"velura-{es['metadata']['namespace']}"
@@ -608,3 +613,74 @@ def test_kubeflow_workflow_psa_mutation() -> None:
     assert "kyverno-webhook-config.yaml" in obs_kust
     pipe = (REPO_ROOT / "simulation/kfp/pipeline_bank_fraud.py").read_text(encoding="utf-8")
     assert 'set_env_variable("HOME", "/tmp")' in pipe
+
+
+def test_card_fraud_platform_cdc_and_ansible() -> None:
+    # Project #1 on the data platform: card-fraud-platform banking project with
+    # a core banking PostgreSQL source, Debezium CDC producer and Ansible
+    # Semaphore automation service.
+    ns = (REPO_ROOT / "k8s/namespaces/psa-workload-namespaces.yaml").read_text(encoding="utf-8")
+    assert "name: card-fraud" in ns
+    assert "velura.io/guard: enforced" in ns
+
+    db = (REPO_ROOT / "k8s/card-fraud/01-core-banking-db.yaml").read_text(encoding="utf-8")
+    assert "name: core-banking-db" in db
+    assert "wal_level=logical" in db
+    assert "velura-card-fraud" in db and "ExternalSecret" in db
+
+    seed = (REPO_ROOT / "k8s/card-fraud/02-seed-job.yaml").read_text(encoding="utf-8")
+    assert "name: core-banking-seed" in seed
+    assert "ghcr.io/royal2005-coder/card-fraud-seed:1.0.0" in seed
+    assert "runAsNonRoot: true" in seed
+
+    dz = (REPO_ROOT / "k8s/card-fraud/03-debezium-connect.yaml").read_text(encoding="utf-8")
+    assert "quay.io/debezium/connect:2.7.3.Final" in dz
+    assert "velura-debezium-configs" in dz and "CONFIG_PROVIDERS" in dz
+    assert 'drop: [ALL]' in dz
+
+    reg = (REPO_ROOT / "k8s/card-fraud/05-debezium-connector-job.yaml").read_text(encoding="utf-8")
+    assert "io.debezium.connector.postgresql.PostgresConnector" in reg
+    assert "velura.cdc.core-banking" in reg
+    assert "ExtractNewRecordState" in reg
+    assert "wait-seed" in reg
+
+    internal = (REPO_ROOT / "k8s/card-fraud/04-debezium-internal-topics.yaml").read_text(encoding="utf-8")
+    for topic in ("velura-debezium-configs", "velura-debezium-offsets", "velura-debezium-status", "velura-debezium-schema-history"):
+        assert topic in internal
+
+    contract = (REPO_ROOT / "contracts/card-fraud.yaml").read_text(encoding="utf-8")
+    assert "product: card-fraud" in contract
+    assert "velura.cdc.core-banking.public.customers" in contract
+    assert "id: card_fraud_cdc_health" in contract
+    for t in ("customers", "accounts", "cards", "merchants", "ref_province_mapping", "disputes"):
+        assert (REPO_ROOT / f"k8s/streaming-data/schemas/velura.cdc.core-banking.public.{t}-value.json").is_file()
+
+    connectors = (REPO_ROOT / "k8s/streaming-data/kafka-connect-cdc-iceberg.yaml").read_text(encoding="utf-8")
+    assert connectors.count("kind: KafkaConnector") == 6
+    assert "card_fraud.core_banking_customers" in connectors
+
+    sem = (REPO_ROOT / "k8s/data-platform/15-ansible-semaphore.yaml").read_text(encoding="utf-8")
+    assert "semaphoreui/semaphore:v2.10.43" in sem
+    assert "ansible-semaphore-secrets" in sem
+    assert "oauth2-proxy-ansible" in sem
+    assert "ansible.royalai.dev" in sem
+    core = (REPO_ROOT / "k8s/clusters/velura/overlays/data-platform-core/kustomization.yaml").read_text(encoding="utf-8")
+    assert "15-ansible-semaphore.yaml" in core
+    proxies = (REPO_ROOT / "k8s/data-platform/04-oauth2-proxy.yaml").read_text(encoding="utf-8")
+    assert "oauth2-proxy-ansible" in proxies
+
+    netpol = (REPO_ROOT / "k8s/network-policies/card-fraud-netpol.yaml").read_text(encoding="utf-8")
+    assert "name: default-deny-all" in netpol and "name: card-fraud-allow-matrix" in netpol
+    stream_np = (REPO_ROOT / "k8s/network-policies/streaming-data-netpol.yaml").read_text(encoding="utf-8")
+    assert "kubernetes.io/metadata.name: card-fraud" in stream_np
+
+    syncs = (REPO_ROOT / "k8s/flux-fleet/syncs/data-platform.yaml").read_text(encoding="utf-8")
+    assert "name: velura-card-fraud" in syncs
+    assert "./k8s/clusters/velura/overlays/card-fraud" in syncs
+    tenants = (REPO_ROOT / "k8s/flux-fleet/tenants/data-platform.yaml").read_text(encoding="utf-8")
+    assert "namespace: card-fraud" in tenants
+
+    for pb in ("register-debezium.yml", "verify-debezium.yml", "verify-card-fraud-platform.yml"):
+        assert (REPO_ROOT / "automation/ansible/playbooks" / pb).is_file()
+    dag = (REPO_ROOT / "airflow/dags/card_fraud_cdc_health.py").read_text(encoding="utf-8")
+    assert 'dag_id="card_fraud_cdc_health"' in dag

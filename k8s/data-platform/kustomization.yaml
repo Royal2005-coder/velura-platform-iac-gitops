@@ -11,6 +11,8 @@ resources:
   - 04-oauth2-proxy.yaml
   # Keycloak SSO gate for the Redpanda Console Kafka UI.
   - 14-kafka-console-auth.yaml
+  # Ansible Semaphore automation service + SSO gate (ansible.royalai.dev).
+  - 15-ansible-semaphore.yaml
   - 05-cloudflared-tunnel.yaml
   - 06-kubeflow-mlflow-alias.yaml
   - 07-kfp-train-schedule.yaml

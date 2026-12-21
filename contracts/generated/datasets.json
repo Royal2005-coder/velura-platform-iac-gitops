@@ -127,6 +127,54 @@
       "format": "delta",
       "path": "pvc://velura-sim/batch-delta/tables/current/gold/label_transaction",
       "owner": "risk-hotpath"
+    },
+    {
+      "product": "card-fraud",
+      "name": "core_banking_customers",
+      "layer": "bronze",
+      "format": "iceberg",
+      "path": "iceberg://lakehouse.card_fraud.core_banking_customers",
+      "owner": "card-fraud-platform"
+    },
+    {
+      "product": "card-fraud",
+      "name": "core_banking_accounts",
+      "layer": "bronze",
+      "format": "iceberg",
+      "path": "iceberg://lakehouse.card_fraud.core_banking_accounts",
+      "owner": "card-fraud-platform"
+    },
+    {
+      "product": "card-fraud",
+      "name": "core_banking_cards",
+      "layer": "bronze",
+      "format": "iceberg",
+      "path": "iceberg://lakehouse.card_fraud.core_banking_cards",
+      "owner": "card-fraud-platform"
+    },
+    {
+      "product": "card-fraud",
+      "name": "core_banking_merchants",
+      "layer": "bronze",
+      "format": "iceberg",
+      "path": "iceberg://lakehouse.card_fraud.core_banking_merchants",
+      "owner": "card-fraud-platform"
+    },
+    {
+      "product": "card-fraud",
+      "name": "core_banking_ref_province_mapping",
+      "layer": "bronze",
+      "format": "iceberg",
+      "path": "iceberg://lakehouse.card_fraud.core_banking_ref_province_mapping",
+      "owner": "card-fraud-platform"
+    },
+    {
+      "product": "card-fraud",
+      "name": "core_banking_disputes",
+      "layer": "bronze",
+      "format": "iceberg",
+      "path": "iceberg://lakehouse.card_fraud.core_banking_disputes",
+      "owner": "card-fraud-platform"
     }
   ]
 }

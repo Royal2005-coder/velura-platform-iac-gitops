@@ -5,3 +5,4 @@ kind: Kustomization
 # topic + control topic. S3 credentials via ExternalSecret lakehouse-s3 (Vault).
 resources:
   - ../../../../streaming-data/kafka-connect-iceberg.yaml
+  - ../../../../streaming-data/kafka-connect-cdc-iceberg.yaml

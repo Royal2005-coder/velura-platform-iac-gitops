@@ -19,6 +19,12 @@ configMapGenerator:
       - ../../../../streaming-data/schemas/velura.feast.online-push-value.json
       - ../../../../streaming-data/schemas/velura.fraud.alerts-value.json
       - ../../../../streaming-data/schemas/velura.fraud.cases-value.json
+      - ../../../../streaming-data/schemas/velura.cdc.core-banking.public.accounts-value.json
+      - ../../../../streaming-data/schemas/velura.cdc.core-banking.public.cards-value.json
+      - ../../../../streaming-data/schemas/velura.cdc.core-banking.public.customers-value.json
+      - ../../../../streaming-data/schemas/velura.cdc.core-banking.public.disputes-value.json
+      - ../../../../streaming-data/schemas/velura.cdc.core-banking.public.merchants-value.json
+      - ../../../../streaming-data/schemas/velura.cdc.core-banking.public.ref_province_mapping-value.json
   - name: schema-register-script
     namespace: streaming-data
     files:

@@ -377,3 +377,19 @@ subjects:
   - kind: ServiceAccount
     name: flux-data-platform
     namespace: flux-data-platform
+---
+# Project #1 on the data platform: card-fraud-platform namespace (core banking
+# source DB, seed Job, Debezium Connect CDC producer and registration Job).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velura-flux-data-platform
+  namespace: card-fraud
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velura-flux-data-platform
+subjects:
+  - kind: ServiceAccount
+    name: flux-data-platform
+    namespace: flux-data-platform

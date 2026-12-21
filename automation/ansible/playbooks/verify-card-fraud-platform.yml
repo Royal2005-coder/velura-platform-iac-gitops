@@ -1,0 +1,37 @@
+---
+# Verify the card-fraud-platform CDC tables are queryable in the Velura
+# lakehouse through Trino (Iceberg schema card_fraud) and non-empty.
+- name: Verify card-fraud-platform CDC lakehouse tables in Trino
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Query row count per CDC table
+      ansible.builtin.uri:
+        url: "{{ trino_url }}/v1/statement"
+        method: POST
+        headers:
+          X-Trino-User: svc_ansible
+          X-Trino-Catalog: lakehouse
+          X-Trino-Schema: card_fraud
+        body: "SELECT count(*) AS n FROM lakehouse.card_fraud.{{ item }}"
+        return_content: true
+        status_code: 200
+      register: trino_count
+      loop: "{{ cdc_tables }}"
+      loop_control:
+        label: "{{ item }}"
+      until: trino_count.json is defined and (trino_count.json.data is defined or trino_count.json.error is defined)
+      retries: 30
+      delay: 1
+
+    - name: Assert every CDC table has rows and no query error
+      ansible.builtin.assert:
+        that:
+          - item.json.error is not defined
+          - item.json.data is defined
+          - item.json.data[0][0] | int > 0
+        success_msg: "{{ item.item }}: {{ item.json.data[0][0] }} rows"
+        fail_msg: "{{ item.item }}: {{ item.json }}"
+      loop: "{{ trino_count.results }}"
+      loop_control:
+        label: "{{ item.item }}"

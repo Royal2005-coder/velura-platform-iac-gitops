@@ -15,7 +15,8 @@ role banking-core banking-core/iso8583 banking-core/webhooks banking-core/cnpg a
 role risk-hotpath risk-hotpath/redis risk-hotpath/journal
 role streaming-data aws/outbox-shipper data-platform/lakehouse data-platform/ghcr-pull
 role aiops-agents aiops-agents/langfuse aiops-agents/llm-shared aws/evidence-readonly
-role data-platform data-platform/airflow data-platform/ghcr-pull data-platform/lakehouse
+role data-platform data-platform/airflow data-platform/ghcr-pull data-platform/lakehouse data-platform/ansible
+role card-fraud card-fraud/core-db data-platform/ghcr-pull
 role datahub datahub/admin datahub/ghcr-pull
 role observability observability/alertmanager
 if ! vault kv metadata get -mount=velura banking-core/iso8583 >/dev/null 2>&1; then

@@ -1,0 +1,166 @@
+# card-fraud-platform source system: the production core banking PostgreSQL
+# database (logical replication enabled for Debezium CDC). Data is seeded from
+# the upstream generator fixtures by 02-seed-job.yaml. Credentials come from
+# Vault (kv velura/data/card-fraud/core-db) through the velura-card-fraud
+# ClusterSecretStore; no secret material lives in git.
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: card-fraud-db-credentials
+  namespace: card-fraud
+spec:
+  refreshInterval: 15m
+  secretStoreRef:
+    name: velura-card-fraud
+    kind: ClusterSecretStore
+  target:
+    name: card-fraud-db-credentials
+    creationPolicy: Owner
+  data:
+    - secretKey: username
+      remoteRef:
+        key: card-fraud/core-db
+        property: username
+    - secretKey: password
+      remoteRef:
+        key: card-fraud/core-db
+        property: password
+---
+# Private GHCR pull secret for the seed image (Vault data-platform/ghcr-pull).
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: ghcr-pull
+  namespace: card-fraud
+spec:
+  refreshInterval: 15m
+  secretStoreRef:
+    name: velura-card-fraud
+    kind: ClusterSecretStore
+  target:
+    name: ghcr-pull
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      type: kubernetes.io/dockerconfigjson
+      data:
+        .dockerconfigjson: "{{ .dockerconfigjson }}"
+  data:
+    - secretKey: dockerconfigjson
+      remoteRef:
+        key: data-platform/ghcr-pull
+        property: dockerconfigjson
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: core-banking-db-data
+  namespace: card-fraud
+  labels:
+    app.kubernetes.io/name: core-banking-db
+    app.kubernetes.io/part-of: card-fraud-platform
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core-banking-db
+  namespace: card-fraud
+  labels:
+    app: core-banking-db
+    app.kubernetes.io/name: core-banking-db
+    app.kubernetes.io/part-of: card-fraud-platform
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: core-banking-db
+  template:
+    metadata:
+      labels:
+        app: core-banking-db
+        app.kubernetes.io/name: core-banking-db
+        app.kubernetes.io/part-of: card-fraud-platform
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets: [{name: ghcr-pull}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgres
+          image: postgres:16-bookworm
+          args:
+            - postgres
+            - -c
+            - wal_level=logical
+            - -c
+            - max_wal_senders=10
+            - -c
+            - max_replication_slots=10
+            - -c
+            - wal_keep_size=256MB
+            - -c
+            - max_connections=100
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: POSTGRES_DB, value: core_banking}
+            - {name: POSTGRES_USER, value: core_banking}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: card-fraud-db-credentials
+                  key: password
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports:
+            - {name: pg, containerPort: 5432}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U core_banking -d core_banking -h 127.0.0.1"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U core_banking -d core_banking -h 127.0.0.1"]
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 400m, memory: 320Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: core-banking-db-data}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-banking-db
+  namespace: card-fraud
+  labels:
+    app.kubernetes.io/name: core-banking-db
+    app.kubernetes.io/part-of: card-fraud-platform
+spec:
+  type: ClusterIP
+  selector:
+    app: core-banking-db
+  ports:
+    - {name: pg, port: 5432, targetPort: 5432}

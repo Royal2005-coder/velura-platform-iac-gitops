@@ -9,5 +9,7 @@ resources:
   - ../../../../data-platform/04-oauth2-proxy.yaml
   # Keycloak SSO gate for the Redpanda Console Kafka UI.
   - ../../../../data-platform/14-kafka-console-auth.yaml
+  # Ansible Semaphore automation service + SSO gate (ansible.royalai.dev).
+  - ../../../../data-platform/15-ansible-semaphore.yaml
   - ../../../../data-platform/05-cloudflared-tunnel.yaml
   - ../../../../data-platform/10-external-secrets.yaml

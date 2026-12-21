@@ -39,7 +39,24 @@ TOPICS = {
     "velura.app.events": "Application and channel events for the replay/CEP path (6 partitions, 3d)",
     "velura.ato.alerts.cep": "Account-takeover alerts produced by the Flink CEP job (3 partitions, 7d)",
     "velura.dlq": "Dead-letter queue for rejected or failed stream records (3 partitions, 14d)",
+    "velura.cdc.core-banking.public.customers": "Debezium CDC: core_banking.public.customers (card-fraud-platform, 3 partitions, 7d)",
+    "velura.cdc.core-banking.public.accounts": "Debezium CDC: core_banking.public.accounts (card-fraud-platform, 3 partitions, 7d)",
+    "velura.cdc.core-banking.public.cards": "Debezium CDC: core_banking.public.cards (card-fraud-platform, 3 partitions, 7d)",
+    "velura.cdc.core-banking.public.merchants": "Debezium CDC: core_banking.public.merchants (card-fraud-platform, 3 partitions, 7d)",
+    "velura.cdc.core-banking.public.ref_province_mapping": "Debezium CDC: core_banking.public.ref_province_mapping (card-fraud-platform, 3 partitions, 7d)",
+    "velura.cdc.core-banking.public.disputes": "Debezium CDC: core_banking.public.disputes (card-fraud-platform, 3 partitions, 7d)",
 }
+
+# Project #1 (card-fraud-platform) Iceberg bronze tables created by the
+# Debezium CDC Iceberg sink connectors (k8s/streaming-data/kafka-connect-cdc-iceberg.yaml).
+CARD_FRAUD_DATASETS = [
+    "core_banking_customers",
+    "core_banking_accounts",
+    "core_banking_cards",
+    "core_banking_merchants",
+    "core_banking_ref_province_mapping",
+    "core_banking_disputes",
+]
 
 # DataPlatformInfo.type is the PlatformType enum; custom platforms use OTHERS.
 PLATFORMS = {
@@ -150,6 +167,18 @@ def main():
             "name": name,
             "description": desc,
             "customProperties": {"layer": layer, "format": "delta", "path": path, "project": "banking"},
+        }))
+        if not ok:
+            failures.append((urn, err))
+
+    # 2b. card-fraud-platform CDC lakehouse datasets (project #1)
+    for table in CARD_FRAUD_DATASETS:
+        urn = f"urn:li:dataset:(urn:li:dataPlatform:velura,lakehouse/card_fraud/{table},PROD)"
+        ok, err = post(proposal("dataset", urn, "datasetProperties", {
+            "name": f"card_fraud.{table}",
+            "description": f"Card-fraud-platform core banking CDC bronze table (Iceberg, Debezium snapshot + streaming)",
+            "customProperties": {"layer": "bronze", "format": "iceberg", "path": f"iceberg://lakehouse.card_fraud.{table}",
+                                 "project": "card-fraud-platform", "source": "velura.cdc.core-banking"},
         }))
         if not ok:
             failures.append((urn, err))

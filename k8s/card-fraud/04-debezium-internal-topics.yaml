@@ -1,0 +1,71 @@
+# Internal Kafka Connect / Debezium topics for the card-fraud CDC worker.
+# The velura-kafka cluster sets auto.create.topics.enable=false, so every
+# internal topic must exist before the worker starts.
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: velura-debezium-configs
+  namespace: streaming-data
+  labels:
+    strimzi.io/cluster: velura-kafka
+    velura.io/managed-by: card-fraud-platform
+spec:
+  topicName: velura-debezium-configs
+  partitions: 1
+  replicas: 3
+  config:
+    cleanup.policy: compact
+    min.insync.replicas: '2'
+    segment.bytes: '104857600'
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: velura-debezium-offsets
+  namespace: streaming-data
+  labels:
+    strimzi.io/cluster: velura-kafka
+    velura.io/managed-by: card-fraud-platform
+spec:
+  topicName: velura-debezium-offsets
+  partitions: 1
+  replicas: 3
+  config:
+    cleanup.policy: compact
+    min.insync.replicas: '2'
+    segment.bytes: '104857600'
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: velura-debezium-status
+  namespace: streaming-data
+  labels:
+    strimzi.io/cluster: velura-kafka
+    velura.io/managed-by: card-fraud-platform
+spec:
+  topicName: velura-debezium-status
+  partitions: 1
+  replicas: 3
+  config:
+    cleanup.policy: compact
+    min.insync.replicas: '2'
+    segment.bytes: '104857600'
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: velura-debezium-schema-history
+  namespace: streaming-data
+  labels:
+    strimzi.io/cluster: velura-kafka
+    velura.io/managed-by: card-fraud-platform
+spec:
+  topicName: velura-debezium-schema-history
+  partitions: 1
+  replicas: 3
+  config:
+    cleanup.policy: delete
+    retention.ms: '-1'
+    min.insync.replicas: '2'

@@ -8,3 +8,4 @@ resources:
   - aiops-agents-netpol.yaml
   - observability-sec-netpol.yaml
   - datahub-netpol.yaml
+  - card-fraud-netpol.yaml

@@ -1,0 +1,207 @@
+# Iceberg sink connectors for the card-fraud-platform Debezium CDC topics
+# (contracts/card-fraud.yaml). One connector per core_banking table -> Iceberg
+# schema `card_fraud` (auto-created/evolved) consumed by dbt-trino.
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: iceberg-cdc-customers
+  namespace: streaming-data
+  labels:
+    strimzi.io/cluster: velura-iceberg-sink
+    velura.io/managed-by: card-fraud-platform
+spec:
+  class: org.apache.iceberg.connect.IcebergSinkConnector
+  tasksMax: 1
+  autoRestart:
+    enabled: true
+  config:
+    topics: velura.cdc.core-banking.public.customers
+    iceberg.tables: card_fraud.core_banking_customers
+    iceberg.tables.auto-create-enabled: "true"
+    iceberg.tables.evolve-schema-enabled: "true"
+    iceberg.catalog: lakehouse
+    iceberg.catalog.type: hive
+    iceberg.catalog.uri: thrift://hive-metastore.data-platform.svc.cluster.local:9083
+    iceberg.catalog.warehouse: s3://lakehouse/warehouse
+    iceberg.catalog.io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    iceberg.catalog.client.region: us-east-1
+    iceberg.catalog.s3.endpoint: http://s3-service.storage.svc.cluster.local:9000
+    iceberg.catalog.s3.path-style-access: "true"
+    iceberg.catalog.s3.access-key-id: ${env:S3_ACCESS_KEY}
+    iceberg.catalog.s3.secret-access-key: ${env:S3_SECRET_KEY}
+    iceberg.control.topic: control-iceberg
+    iceberg.control.commit.interval-ms: "30000"
+    iceberg.control.commit.timeout-ms: "30000"
+    iceberg.kafka.session.timeout.ms: "120000"
+    iceberg.kafka.heartbeat.interval.ms: "10000"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: iceberg-cdc-accounts
+  namespace: streaming-data
+  labels:
+    strimzi.io/cluster: velura-iceberg-sink
+    velura.io/managed-by: card-fraud-platform
+spec:
+  class: org.apache.iceberg.connect.IcebergSinkConnector
+  tasksMax: 1
+  autoRestart:
+    enabled: true
+  config:
+    topics: velura.cdc.core-banking.public.accounts
+    iceberg.tables: card_fraud.core_banking_accounts
+    iceberg.tables.auto-create-enabled: "true"
+    iceberg.tables.evolve-schema-enabled: "true"
+    iceberg.catalog: lakehouse
+    iceberg.catalog.type: hive
+    iceberg.catalog.uri: thrift://hive-metastore.data-platform.svc.cluster.local:9083
+    iceberg.catalog.warehouse: s3://lakehouse/warehouse
+    iceberg.catalog.io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    iceberg.catalog.client.region: us-east-1
+    iceberg.catalog.s3.endpoint: http://s3-service.storage.svc.cluster.local:9000
+    iceberg.catalog.s3.path-style-access: "true"
+    iceberg.catalog.s3.access-key-id: ${env:S3_ACCESS_KEY}
+    iceberg.catalog.s3.secret-access-key: ${env:S3_SECRET_KEY}
+    iceberg.control.topic: control-iceberg
+    iceberg.control.commit.interval-ms: "30000"
+    iceberg.control.commit.timeout-ms: "30000"
+    iceberg.kafka.session.timeout.ms: "120000"
+    iceberg.kafka.heartbeat.interval.ms: "10000"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: iceberg-cdc-cards
+  namespace: streaming-data
+  labels:
+    strimzi.io/cluster: velura-iceberg-sink
+    velura.io/managed-by: card-fraud-platform
+spec:
+  class: org.apache.iceberg.connect.IcebergSinkConnector
+  tasksMax: 1
+  autoRestart:
+    enabled: true
+  config:
+    topics: velura.cdc.core-banking.public.cards
+    iceberg.tables: card_fraud.core_banking_cards
+    iceberg.tables.auto-create-enabled: "true"
+    iceberg.tables.evolve-schema-enabled: "true"
+    iceberg.catalog: lakehouse
+    iceberg.catalog.type: hive
+    iceberg.catalog.uri: thrift://hive-metastore.data-platform.svc.cluster.local:9083
+    iceberg.catalog.warehouse: s3://lakehouse/warehouse
+    iceberg.catalog.io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    iceberg.catalog.client.region: us-east-1
+    iceberg.catalog.s3.endpoint: http://s3-service.storage.svc.cluster.local:9000
+    iceberg.catalog.s3.path-style-access: "true"
+    iceberg.catalog.s3.access-key-id: ${env:S3_ACCESS_KEY}
+    iceberg.catalog.s3.secret-access-key: ${env:S3_SECRET_KEY}
+    iceberg.control.topic: control-iceberg
+    iceberg.control.commit.interval-ms: "30000"
+    iceberg.control.commit.timeout-ms: "30000"
+    iceberg.kafka.session.timeout.ms: "120000"
+    iceberg.kafka.heartbeat.interval.ms: "10000"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: iceberg-cdc-merchants
+  namespace: streaming-data
+  labels:
+    strimzi.io/cluster: velura-iceberg-sink
+    velura.io/managed-by: card-fraud-platform
+spec:
+  class: org.apache.iceberg.connect.IcebergSinkConnector
+  tasksMax: 1
+  autoRestart:
+    enabled: true
+  config:
+    topics: velura.cdc.core-banking.public.merchants
+    iceberg.tables: card_fraud.core_banking_merchants
+    iceberg.tables.auto-create-enabled: "true"
+    iceberg.tables.evolve-schema-enabled: "true"
+    iceberg.catalog: lakehouse
+    iceberg.catalog.type: hive
+    iceberg.catalog.uri: thrift://hive-metastore.data-platform.svc.cluster.local:9083
+    iceberg.catalog.warehouse: s3://lakehouse/warehouse
+    iceberg.catalog.io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    iceberg.catalog.client.region: us-east-1
+    iceberg.catalog.s3.endpoint: http://s3-service.storage.svc.cluster.local:9000
+    iceberg.catalog.s3.path-style-access: "true"
+    iceberg.catalog.s3.access-key-id: ${env:S3_ACCESS_KEY}
+    iceberg.catalog.s3.secret-access-key: ${env:S3_SECRET_KEY}
+    iceberg.control.topic: control-iceberg
+    iceberg.control.commit.interval-ms: "30000"
+    iceberg.control.commit.timeout-ms: "30000"
+    iceberg.kafka.session.timeout.ms: "120000"
+    iceberg.kafka.heartbeat.interval.ms: "10000"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: iceberg-cdc-ref-province-mapping
+  namespace: streaming-data
+  labels:
+    strimzi.io/cluster: velura-iceberg-sink
+    velura.io/managed-by: card-fraud-platform
+spec:
+  class: org.apache.iceberg.connect.IcebergSinkConnector
+  tasksMax: 1
+  autoRestart:
+    enabled: true
+  config:
+    topics: velura.cdc.core-banking.public.ref_province_mapping
+    iceberg.tables: card_fraud.core_banking_ref_province_mapping
+    iceberg.tables.auto-create-enabled: "true"
+    iceberg.tables.evolve-schema-enabled: "true"
+    iceberg.catalog: lakehouse
+    iceberg.catalog.type: hive
+    iceberg.catalog.uri: thrift://hive-metastore.data-platform.svc.cluster.local:9083
+    iceberg.catalog.warehouse: s3://lakehouse/warehouse
+    iceberg.catalog.io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    iceberg.catalog.client.region: us-east-1
+    iceberg.catalog.s3.endpoint: http://s3-service.storage.svc.cluster.local:9000
+    iceberg.catalog.s3.path-style-access: "true"
+    iceberg.catalog.s3.access-key-id: ${env:S3_ACCESS_KEY}
+    iceberg.catalog.s3.secret-access-key: ${env:S3_SECRET_KEY}
+    iceberg.control.topic: control-iceberg
+    iceberg.control.commit.interval-ms: "30000"
+    iceberg.control.commit.timeout-ms: "30000"
+    iceberg.kafka.session.timeout.ms: "120000"
+    iceberg.kafka.heartbeat.interval.ms: "10000"
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: iceberg-cdc-disputes
+  namespace: streaming-data
+  labels:
+    strimzi.io/cluster: velura-iceberg-sink
+    velura.io/managed-by: card-fraud-platform
+spec:
+  class: org.apache.iceberg.connect.IcebergSinkConnector
+  tasksMax: 1
+  autoRestart:
+    enabled: true
+  config:
+    topics: velura.cdc.core-banking.public.disputes
+    iceberg.tables: card_fraud.core_banking_disputes
+    iceberg.tables.auto-create-enabled: "true"
+    iceberg.tables.evolve-schema-enabled: "true"
+    iceberg.catalog: lakehouse
+    iceberg.catalog.type: hive
+    iceberg.catalog.uri: thrift://hive-metastore.data-platform.svc.cluster.local:9083
+    iceberg.catalog.warehouse: s3://lakehouse/warehouse
+    iceberg.catalog.io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    iceberg.catalog.client.region: us-east-1
+    iceberg.catalog.s3.endpoint: http://s3-service.storage.svc.cluster.local:9000
+    iceberg.catalog.s3.path-style-access: "true"
+    iceberg.catalog.s3.access-key-id: ${env:S3_ACCESS_KEY}
+    iceberg.catalog.s3.secret-access-key: ${env:S3_SECRET_KEY}
+    iceberg.control.topic: control-iceberg
+    iceberg.control.commit.interval-ms: "30000"
+    iceberg.control.commit.timeout-ms: "30000"
+    iceberg.kafka.session.timeout.ms: "120000"
+    iceberg.kafka.heartbeat.interval.ms: "10000"

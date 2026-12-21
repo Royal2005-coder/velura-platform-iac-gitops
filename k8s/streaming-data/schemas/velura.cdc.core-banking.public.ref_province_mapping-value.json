@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": true,
+  "description": "Debezium ExtractNewRecordState payload for core_banking.public.ref_province_mapping (card-fraud-platform)",
+  "properties": {
+    "__op": {
+      "description": "Debezium change operation (c/r/u/d)",
+      "type": "string"
+    },
+    "__ts_ms": {
+      "description": "Debezium change timestamp in epoch milliseconds",
+      "type": "integer"
+    },
+    "effective_from": {
+      "type": "string"
+    },
+    "new_unit_code": {
+      "type": "string"
+    },
+    "new_unit_name": {
+      "type": "string"
+    },
+    "old_province_code": {
+      "type": "string"
+    },
+    "old_province_name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "old_province_code",
+    "__op"
+  ],
+  "title": "velura.cdc.core-banking.public.ref_province_mapping",
+  "type": "object"
+}

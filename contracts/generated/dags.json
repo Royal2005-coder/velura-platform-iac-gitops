@@ -7,6 +7,14 @@
       "owner": "data-platform",
       "source": "airflow/dags/velura_bankops_health.py",
       "description": "BankOps/replay health checks (DAG file synced by git-sync sidecar)."
+    },
+    {
+      "id": "card_fraud_cdc_health",
+      "product": "card-fraud",
+      "schedule": "*/30 * * * *",
+      "owner": "card-fraud-platform",
+      "source": "airflow/dags/card_fraud_cdc_health.py",
+      "description": "Verifies Debezium CDC freshness and row counts in the card_fraud lakehouse tables."
     }
   ]
 }

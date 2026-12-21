@@ -23,6 +23,7 @@ spec:
       - oauth2-proxy-kubeflow
       - oauth2-proxy-datahub
       - oauth2-proxy-kafka-console
+      - oauth2-proxy-ansible
   policyTypes:
   - Ingress
   - Egress
