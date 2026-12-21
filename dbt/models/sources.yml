@@ -3,7 +3,7 @@
 version: 2
 sources:
 - name: lakehouse_banking
-  description: Velura lakehouse tables for product banking (generated from contracts\banking.yaml)
+  description: Velura lakehouse tables for product banking (generated from contracts/banking.yaml)
   database: '{{ env_var(''DBT_TRINO_CATALOG'', ''lakehouse'') }}'
   schema: banking
   tables:

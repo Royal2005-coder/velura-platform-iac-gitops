@@ -69,7 +69,7 @@
       "topic": "velura.cdc.core-banking.public.customers",
       "subject": "velura.cdc.core-banking.public.customers-value",
       "schemaFile": "k8s/streaming-data/schemas/velura.cdc.core-banking.public.customers-value.json",
-      "sha256": "4d4da02998c77ad212da36ec5551ad576041ec2fdfda0861df6262422db2b92e",
+      "sha256": "c4c3d7168e654527d575d414b98facb92e1c699b8845109e5c9b07668d6f83d9",
       "owner": "card-fraud-platform"
     },
     {
@@ -77,7 +77,7 @@
       "topic": "velura.cdc.core-banking.public.accounts",
       "subject": "velura.cdc.core-banking.public.accounts-value",
       "schemaFile": "k8s/streaming-data/schemas/velura.cdc.core-banking.public.accounts-value.json",
-      "sha256": "baa4f80a3703a293d7258ba12464b229ed34829abfa651c85cf862bdf87e13e9",
+      "sha256": "165e7aed11f72b40711b404dd84cf8a4bf4907f7a00e56665f7c49d4f1979e0a",
       "owner": "card-fraud-platform"
     },
     {
@@ -85,7 +85,7 @@
       "topic": "velura.cdc.core-banking.public.cards",
       "subject": "velura.cdc.core-banking.public.cards-value",
       "schemaFile": "k8s/streaming-data/schemas/velura.cdc.core-banking.public.cards-value.json",
-      "sha256": "be054406b8f022de12672579bff3c8e40847c02f1c174bd30e18984bc55195d5",
+      "sha256": "dac7d33396b4afdde158b95ccf4f794defc3636cb9973f6f65b25002b5823b32",
       "owner": "card-fraud-platform"
     },
     {
@@ -93,7 +93,7 @@
       "topic": "velura.cdc.core-banking.public.merchants",
       "subject": "velura.cdc.core-banking.public.merchants-value",
       "schemaFile": "k8s/streaming-data/schemas/velura.cdc.core-banking.public.merchants-value.json",
-      "sha256": "07e30daf114ebdb5a1c48ad33694034e0478f94b47bb77885b1195d107976838",
+      "sha256": "ef9a561e0c99b2bf433e4e2888d04574aa8cf789361ab5bcb1e770fb077dc5d9",
       "owner": "card-fraud-platform"
     },
     {
@@ -101,7 +101,7 @@
       "topic": "velura.cdc.core-banking.public.ref_province_mapping",
       "subject": "velura.cdc.core-banking.public.ref_province_mapping-value",
       "schemaFile": "k8s/streaming-data/schemas/velura.cdc.core-banking.public.ref_province_mapping-value.json",
-      "sha256": "66448d0010ba508bb48c5f2f5f5cc894a503b16b37be009420dce595325e222e",
+      "sha256": "0488dde0d0b9866c4167ab1547b46287c6718d91c3c0e90783f6154322c4c3bc",
       "owner": "card-fraud-platform"
     },
     {
@@ -109,7 +109,7 @@
       "topic": "velura.cdc.core-banking.public.disputes",
       "subject": "velura.cdc.core-banking.public.disputes-value",
       "schemaFile": "k8s/streaming-data/schemas/velura.cdc.core-banking.public.disputes-value.json",
-      "sha256": "46fd188b85b92c9807748e3cc99e5733f3e8610fe6dd02f115d5c2fb4f1fbde1",
+      "sha256": "0b2296fbe4b74842429d64fa738fd1dc368ec82e97684bffe9b0237e9560d290",
       "owner": "card-fraud-platform"
     }
   ]
