@@ -34,9 +34,11 @@ CDC pipeline. They are executed by the **Ansible Semaphore** service deployed in
   ongoing changes to `velura.cdc.core-banking.public.<table>`.
 - `ExtractNewRecordState` unwraps the envelope, keeps `__op` (`r/c/u/d`) and
   `__ts_ms`, and uses `delete.handling.mode=rewrite` so deletes are emitted as
-  `__op=d` events with `__deleted=true` (no tombstones). Bronze tables in
-  `lakehouse.card_fraud` are therefore an append-only CDC event log; downstream
-  dbt models deduplicate by primary key on the latest `__ts_ms`.
+  `__op=d` events with `__deleted=true` (no tombstones). The JSON schemas are
+  open (`additionalProperties: true`), so `__deleted` validates without a
+  schema change and keeps Schema Registry BACKWARD compatibility. Bronze tables
+  in `lakehouse.card_fraud` are therefore an append-only CDC event log;
+  downstream dbt models deduplicate by primary key on the latest `__ts_ms`.
 - The `card_fraud` Iceberg namespace is created by `lakehouse-bootstrap` via
   Trino (`CREATE SCHEMA IF NOT EXISTS lakehouse.card_fraud`), because the Hive
   Metastore has no `s3://` filesystem for Iceberg Connect's auto-create path.

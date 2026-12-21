@@ -689,7 +689,9 @@ def test_card_fraud_platform_cdc_and_ansible() -> None:
         schema = json.loads(
             (REPO_ROOT / f"k8s/streaming-data/schemas/velura.cdc.core-banking.public.{t}-value.json").read_text(encoding="utf-8")
         )
-        assert "__deleted" in schema["properties"]
+        # Open content model: Debezium's __deleted flag is valid without a
+        # schema change (adding a property would break BACKWARD compatibility).
+        assert schema.get("additionalProperties") is True
         assert "__op" in schema["properties"]
     # Trino must admit the Ansible Semaphore verification pod, and the
     # card_fraud namespace is created by the lakehouse bootstrap (HMS lacks s3://).

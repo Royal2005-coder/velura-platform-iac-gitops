@@ -3,10 +3,6 @@
   "additionalProperties": true,
   "description": "Debezium ExtractNewRecordState payload for core_banking.public.merchants (card-fraud-platform)",
   "properties": {
-    "__deleted": {
-      "description": "Debezium delete flag ('true' when the row was deleted)",
-      "type": "string"
-    },
     "__op": {
       "description": "Debezium change operation (c/r/u/d)",
       "type": "string"
