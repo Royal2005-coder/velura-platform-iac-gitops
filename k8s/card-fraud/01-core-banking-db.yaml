@@ -92,6 +92,18 @@ spec:
     spec:
       automountServiceAccountToken: false
       imagePullSecrets: [{name: ghcr-pull}]
+      # PostgreSQL 16 must run on ai1 (kernel 5.15): on the kubernet1
+      # kernel 7.0 node postgres child processes cannot signal each other
+      # (checkpoint/stop EPERM), same as the working hive-metastore-postgres.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - ai1-optiplex-tower-plus-7020
       securityContext:
         runAsNonRoot: true
         runAsUser: 999
