@@ -68,13 +68,17 @@ spec:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {cpu: 500m, memory: 1Gi}
           volumeMounts:
-            # local-path PVs are created root-owned and fsGroup does not apply, so qdrant
-            # (uid 1000) uses its writable home dir /qdrant instead of the mounted volume;
-            # product data is ephemeral (re-indexed from policy docs by the coordinator).
-            - {name: data, mountPath: /qdrant/snapshots}
+            # local-path PVs are root-owned and fsGroup is not applied by the provisioner;
+            # emptyDir volumes ARE chgrp'd to fsGroup=1000 by kubelet, so qdrant (uid 1000)
+            # gets writable /qdrant/storage + /qdrant/snapshots. Qdrant data is a derived
+            # vector index rebuilt from policy docs, so ephemeral storage is acceptable.
+            - {name: storage, mountPath: /qdrant/storage}
+            - {name: snapshots, mountPath: /qdrant/snapshots}
       volumes:
-        - name: data
-          persistentVolumeClaim: {claimName: qdrant-data}
+        - name: storage
+          emptyDir: {sizeLimit: 512Mi}
+        - name: snapshots
+          emptyDir: {sizeLimit: 512Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -314,3 +318,31 @@ spec:
       remoteRef:
         key: aiops-agents/nvidia
         property: model
+---
+# GHCR pull secret (dockerconfigjson) for coordinator / data-agent / support-chat.
+# Source: Vault kv v2 path velura/data-platform/ghcr-pull -> key dockerconfigjson.
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: ghcr-pull
+  namespace: aiops-agents
+  labels:
+    app.kubernetes.io/part-of: velura-aiops-agents
+spec:
+  refreshInterval: 15m
+  secretStoreRef:
+    name: velura-aiops-agents
+    kind: ClusterSecretStore
+  target:
+    name: ghcr-pull
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      type: kubernetes.io/dockerconfigjson
+      data:
+        .dockerconfigjson: "{{ .dockerconfigjson }}"
+  data:
+    - secretKey: dockerconfigjson
+      remoteRef:
+        key: data-platform/ghcr-pull
+        property: dockerconfigjson
