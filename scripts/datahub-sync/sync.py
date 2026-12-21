@@ -14,11 +14,17 @@ Emits, idempotently (UPSERT):
   * datasetProperties (layer, format, path) for each of them
   * the 14 Strimzi Kafka topics (8 platform + 6 project #1 CDC) as kafka datasets
   * the MLflow registered model velura_bank_fraud_model as an mlModel
-  * dataPlatformInfo for velura, kafka and mlflow
-  * the card-fraud-platform domain and ownership on all 12 project #1 assets
-    (6 bronze datasets + 6 CDC topics). DataHub runs without metadata-service
-    auth behind the SSO edge, so the UI actor is `urn:li:corpuser:__datahub_system`;
-    the `admin` corpuser is also an owner for when SSO/JAAS is enabled.
+  * dataPlatformInfo for velura, kafka, mlflow, trino, hive, s3, dbt, airflow,
+    git and spark (every component that actually backs project #1; PySpark
+    runs the batch medallion job)
+  * the card-fraud-platform domain, tag and ownership on all 12 project #1
+    assets (6 bronze datasets + 6 CDC topics). DataHub runs without
+    metadata-service auth behind the SSO edge, so the UI actor is
+    `urn:li:corpuser:__datahub_system`; `admin` is also an owner for JAAS.
+  * the Airflow DAG as a dataFlow and its task as a dataJob with inputs, the
+    dbt staging model, the GitOps repo, and the S3 container the Iceberg
+    tables live in. Flink is intentionally NOT registered: its HelmRelease is
+    in GitOps but the operator is not deployed on this cluster.
 """
 
 import json
@@ -67,14 +73,34 @@ PLATFORMS = {
     "velura": ("Velura Lakehouse", "OTHERS"),
     "kafka": ("Strimzi Kafka (streaming-data)", "OTHERS"),
     "mlflow": ("MLflow Model Registry", "OTHERS"),
+    "trino": ("Trino SQL engine (data-platform)", "OTHERS"),
+    "hive": ("Hive Metastore (Iceberg catalog)", "OTHERS"),
+    "s3": ("S3 lakehouse storage", "OTHERS"),
+    "dbt": ("dbt models (staging)", "OTHERS"),
+    "airflow": ("Airflow 2.10.5 orchestration", "OTHERS"),
+    "git": ("GitOps source (GitHub)", "OTHERS"),
+    "spark": ("PySpark batch medallion (simulation/batch)", "OTHERS"),
 }
 
 MODEL_URN = "urn:li:mlModel:(urn:li:dataPlatform:mlflow,velura_bank_fraud_model,PROD)"
+FLOW_URN = "urn:li:dataFlow:(airflow,card_fraud_cdc_health,PROD)"
+JOB_URN = f"urn:li:dataJob:({FLOW_URN},check_card_fraud_cdc)"
+DBT_MODEL_URN = "urn:li:dataset:(urn:li:dataPlatform:dbt,card_fraud.stg_transactions,PROD)"
+SILVER_STG_URN = (
+    "urn:li:dataset:(urn:li:dataPlatform:velura,"
+    "pvc://velura-sim/batch-delta/tables/current/silver/stg_transactions,DEV)"
+)
+GIT_REPO_URN = (
+    "urn:li:dataset:(urn:li:dataPlatform:git,"
+    "Royal2005-coder/velura-platform-iac-gitops,PROD)"
+)
+S3_CONTAINER_URN = "urn:li:container:s3://velura-lakehouse"
 
 # Project #1 governance metadata. DataHub's "Your Assets" page filters on the
 # current UI actor; with metadata-service auth disabled that actor is
 # __datahub_system (verified via GMS GraphQL `{me{corpUser{urn}}}`).
 DOMAIN_URN = "urn:li:domain:card-fraud-platform"
+TAG_URN = "urn:li:tag:card-fraud-platform"
 OWNERS = [
     {"owner": "urn:li:corpuser:__datahub_system", "type": "TECHNICAL_OWNER"},
     {"owner": "urn:li:corpuser:admin", "type": "BUSINESS_OWNER"},
@@ -118,16 +144,27 @@ def post(body):
     return False, last
 
 
-def govern_project_asset(urn, failures):
-    """Attach card-fraud-platform ownership and domain to a dataset URN."""
-    for aspect_name, aspect in (
+def govern_project_asset(urn, failures, container=False):
+    """Attach card-fraud-platform ownership, domain and tag to a dataset URN."""
+    aspects = [
         ("ownership", {"owners": OWNERS,
                        "lastModified": {"time": NOW_MS, "actor": ACTOR}}),
         ("domains", {"domains": [DOMAIN_URN]}),
-    ):
+        ("globalTags", {"tags": [{"tag": TAG_URN}]}),
+    ]
+    if container:
+        aspects.append(("container", {"container": S3_CONTAINER_URN}))
+    for aspect_name, aspect in aspects:
         ok, err = post(proposal("dataset", urn, aspect_name, aspect))
         if not ok:
             failures.append((urn, f"{aspect_name}: {err}"))
+
+
+def emit(entity_type, urn, aspect_name, aspect, failures):
+    """Post one proposal and collect failures with aspect context."""
+    ok, err = post(proposal(entity_type, urn, aspect_name, aspect))
+    if not ok:
+        failures.append((urn, f"{aspect_name}: {err}"))
 
 
 def table_meta(urn):
@@ -175,6 +212,16 @@ def main():
     if not ok:
         failures.append((DOMAIN_URN, err))
 
+    # 1c. Project tag and the S3 container that holds the Iceberg tables.
+    emit("tag", TAG_URN, "tagProperties", {
+        "name": "card-fraud-platform",
+        "description": "Banking project #1 on the Velura k3s data platform",
+    }, failures)
+    emit("container", S3_CONTAINER_URN, "containerProperties", {
+        "name": "velura-lakehouse",
+        "description": "S3 bucket backing the Velura Iceberg lakehouse (card_fraud schema)",
+    }, failures)
+
     datasets = []
     edges = 0
     project_assets = 0
@@ -213,11 +260,12 @@ def main():
             "name": f"card_fraud.{table}",
             "description": f"Card-fraud-platform core banking CDC bronze table (Iceberg, Debezium snapshot + streaming)",
             "customProperties": {"layer": "bronze", "format": "iceberg", "path": f"iceberg://lakehouse.card_fraud.{table}",
-                                 "project": "card-fraud-platform", "source": "velura.cdc.core-banking"},
+                                 "project": "card-fraud-platform", "source": "velura.cdc.core-banking",
+                                 "queryEngine": "trino", "catalog": "hive", "storage": "s3"},
         }))
         if not ok:
             failures.append((urn, err))
-        govern_project_asset(urn, failures)
+        govern_project_asset(urn, failures, container=True)
         project_assets += 1
 
     # 3. Kafka topics
@@ -248,6 +296,64 @@ def main():
     }))
     if not ok:
         failures.append((MODEL_URN, err))
+    emit("mlModel", MODEL_URN, "ownership", {
+        "owners": OWNERS, "lastModified": {"time": NOW_MS, "actor": ACTOR},
+    }, failures)
+    emit("mlModel", MODEL_URN, "globalTags", {
+        "tags": [{"tag": TAG_URN}],
+    }, failures)
+
+    # 5. Airflow orchestration: DAG as dataFlow, task as dataJob with CDC inputs.
+    emit("dataFlow", FLOW_URN, "dataFlowInfo", {
+        "name": "card_fraud_cdc_health",
+        "description": "Project #1 CDC health DAG (30-minute schedule)",
+        "externalUrl": "https://airflow.royalai.dev/dags/card_fraud_cdc_health/grid",
+    }, failures)
+    emit("dataJob", JOB_URN, "dataJobInfo", {
+        "name": "check_card_fraud_cdc",
+        "type": {"string": "COMMAND"},
+        "flowId": FLOW_URN,
+        "description": "Checks Debezium connector/task state and bronze row counts in Trino",
+    }, failures)
+    cdc_inputs = [
+        f"urn:li:dataset:(urn:li:dataPlatform:velura,lakehouse/card_fraud/{t},PROD)"
+        for t in CARD_FRAUD_DATASETS
+    ] + [
+        f"urn:li:dataset:(urn:li:dataPlatform:kafka,velura.cdc.core-banking.public.{t},PROD)"
+        for t in CARD_FRAUD_DATASETS
+    ]
+    emit("dataJob", JOB_URN, "dataJobInputOutput", {
+        "inputDatasets": cdc_inputs,
+        "outputDatasets": [],
+    }, failures)
+    emit("dataFlow", FLOW_URN, "globalTags", {"tags": [{"tag": TAG_URN}]}, failures)
+
+    # 6. dbt staging model (the dbt CronJob reads the batch silver table).
+    emit("dataset", DBT_MODEL_URN, "datasetProperties", {
+        "name": "card_fraud.stg_transactions",
+        "description": "dbt staging view over the Velura silver stg_transactions table",
+        "customProperties": {
+            "project": "card-fraud-platform", "layer": "staging",
+            "materialization": "view", "runtime": "k8s CronJob velura-dbt-banking",
+            "queryEngine": "trino", "path": "dbt/models/staging/stg_transactions.sql",
+        },
+    }, failures)
+    emit("dataset", DBT_MODEL_URN, "upstreamLineage", {
+        "upstreams": [{"dataset": SILVER_STG_URN, "type": "TRANSFORMED"}],
+    }, failures)
+    emit("dataset", DBT_MODEL_URN, "globalTags", {"tags": [{"tag": TAG_URN}]}, failures)
+
+    # 7. GitOps repository: the contract-first source of every manifest above.
+    emit("dataset", GIT_REPO_URN, "datasetProperties", {
+        "name": "Royal2005-coder/velura-platform-iac-gitops",
+        "description": "GitOps source reconciled by Flux (main branch)",
+        "customProperties": {
+            "project": "card-fraud-platform", "branch": "main",
+            "url": "https://github.com/Royal2005-coder/velura-platform-iac-gitops",
+            "delivery": "flux kustomizations",
+        },
+    }, failures)
+    emit("dataset", GIT_REPO_URN, "globalTags", {"tags": [{"tag": TAG_URN}]}, failures)
 
     summary = {
         "ok": not failures,
@@ -258,6 +364,13 @@ def main():
         "ml_models": 1,
         "project_assets": project_assets,
         "domain": DOMAIN_URN,
+        "platforms": len(PLATFORMS),
+        "flows": 1,
+        "jobs": 1,
+        "dbt_models": 1,
+        "git_repos": 1,
+        "tags": 1,
+        "containers": 1,
         "failures": failures[:10],
         "failure_count": len(failures),
     }

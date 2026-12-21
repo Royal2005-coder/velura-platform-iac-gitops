@@ -125,18 +125,36 @@ needs egress to `ansible-semaphore:3000` in `platform-auth-proxies`.
 ## DataHub catalog governance
 
 `scripts/datahub-sync/sync.py` (CronJob image
-`ghcr.io/royal2005-coder/velura-datahub-sync:1.0.3`) publishes a
-`card-fraud-platform` domain and assigns ownership on all 12 project #1
-assets (6 bronze datasets + 6 CDC Kafka topics) to both
-`urn:li:corpuser:__datahub_system` and `urn:li:corpuser:admin`. The first URN
-matters: DataHub metadata-service auth is disabled behind the SSO edge, so
-`{me{corpUser{urn}}}` resolves to `__datahub_system` and "Your Assets" filters
-on that actor. Without this, global search shows 14 Kafka topics / 23
-lakehouse datasets while "Your Assets" stays empty.
+`ghcr.io/royal2005-coder/velura-datahub-sync:1.0.5`) is the single catalog
+publisher for project #1. It registers **10 data platforms** — velura, kafka,
+mlflow, trino, hive, s3, dbt, airflow, git and spark — and publishes:
 
-Verified after the 1.0.3 sync: `owners=urn:li:corpuser:__datahub_system` → 12
-datasets, `owners=urn:li:corpuser:admin` → 12, and
-`domains=urn:li:domain:card-fraud-platform` → 12.
+- `card-fraud-platform` domain + tag; ownership on all 12 project #1 datasets
+  (6 bronze Iceberg tables + 6 CDC Kafka topics) plus the MLflow model;
+- the Airflow DAG `card_fraud_cdc_health` as a **dataFlow** and its task
+  `check_card_fraud_cdc` as a **dataJob** with all 12 datasets as inputs;
+- the dbt model `card_fraud.stg_transactions` with lineage to the batch
+  silver `stg_transactions` table;
+- the GitOps repository `Royal2005-coder/velura-platform-iac-gitops` as a
+  dataset (branch `main`, Flux delivery);
+- the S3 container `s3://velura-lakehouse` holding the Iceberg tables, and
+  query-engine/catalog/storage properties on each bronze table:
+  `trino` / `hive` / `s3`.
+
+DataHub metadata-service auth is disabled behind the SSO edge, so
+`{me{corpUser{urn}}}` resolves to `urn:li:corpuser:__datahub_system`; that
+actor and `admin` are both owners, which is why "Your Assets" is populated.
+Verified after the 1.0.5 sync: `owners=__datahub_system` → 12, `owners=admin`
+→ 12, `domains=card-fraud-platform` → 12, `tags=card-fraud-platform` → 14,
+and GMS reports 1 dataFlow, 1 dataJob, 1 tag, 1 container, 1 dbt model and
+1 Git repo.
+
+**Honest status of the remaining engines:** PySpark batch medallion jobs are
+real (`simulation/batch/transform.py`) and the catalog lineage snapshot comes
+from their OpenLineage events, but there is no long-running Spark cluster.
+Flink is only declared in GitOps (`k8s/streaming-data/flink-cep.yaml`); the
+Flink Kubernetes Operator is **not deployed**, so Flink jobs are deliberately
+not registered in DataHub.
 
 ## Verification
 

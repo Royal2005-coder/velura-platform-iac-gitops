@@ -6,10 +6,11 @@
 # ConfigMap datahub/velura-catalog-lineage; the phase also triggers an immediate
 # Job from this CronJob. The 02:50 schedule is the daily safety net.
 #
-# Image: ghcr.io/royal2005-coder/velura-datahub-sync:1.0.3
+# Image: ghcr.io/royal2005-coder/velura-datahub-sync:1.0.5
 # (scripts/datahub-sync, pure Python stdlib, non-root 10001; includes the 6
-# card-fraud-platform CDC topics and bronze datasets, plus their ownership
-# and card-fraud-platform domain so they appear in DataHub "Your Assets").
+# card-fraud-platform CDC topics and bronze datasets with ownership/domain/tag,
+# plus Trino/Hive/S3/dbt/Airflow/Git platforms, Airflow DAG+task lineage, the
+# dbt model and the GitOps repository. Flink is declared but not deployed).
 # DataHub token auth is disabled (SSO is at the oauth2-proxy edge), so the job
 # needs no token; GMS stays ClusterIP-only.
 apiVersion: batch/v1
@@ -53,7 +54,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: sync
-              image: ghcr.io/royal2005-coder/velura-datahub-sync:1.0.3
+              image: ghcr.io/royal2005-coder/velura-datahub-sync:1.0.5
               imagePullPolicy: IfNotPresent
               env:
                 - name: GMS_URL

@@ -720,8 +720,23 @@ def test_datahub_sync_governs_project_assets() -> None:
     ):
         assert owner in sync and role in sync
     assert '"ownership"' in sync
-    # One definition + one call for bronze datasets + one for CDC topics.
-    assert sync.count("govern_project_asset(urn, failures)") == 3
+    assert '"globalTags"' in sync and '"tagProperties"' in sync
+    assert '"container"' in sync and '"containerProperties"' in sync
+    assert "govern_project_asset(urn, failures, container=True)" in sync
+
+    # Full modern data-platform metadata: every component that actually runs.
+    for platform in ("trino", "hive", "s3", "dbt", "airflow", "git", "spark"):
+        assert f'"{platform}": (' in sync
+    for urn_name in (
+        "FLOW_URN", "JOB_URN", "DBT_MODEL_URN", "GIT_REPO_URN",
+        "S3_CONTAINER_URN", "SILVER_STG_URN", "TAG_URN",
+    ):
+        assert urn_name in sync
+    for aspect in ("dataFlowInfo", "dataJobInfo", "dataJobInputOutput", "upstreamLineage"):
+        assert f'"{aspect}"' in sync
+    assert "check_card_fraud_cdc" in sync
+    # Flink is declared in GitOps but its operator is not deployed; do not fake it.
+    assert "Flink is intentionally NOT registered" in sync
 
     cronjob = (REPO_ROOT / "k8s/data-platform/09-datahub-sync.yaml").read_text(encoding="utf-8")
-    assert "ghcr.io/royal2005-coder/velura-datahub-sync:1.0.3" in cronjob
+    assert "ghcr.io/royal2005-coder/velura-datahub-sync:1.0.5" in cronjob
