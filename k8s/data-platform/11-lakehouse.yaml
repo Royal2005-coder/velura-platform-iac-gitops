@@ -162,20 +162,23 @@ data:
     node-scheduler.include-coordinator=true
     http-server.http.port=8080
     discovery.uri=http://localhost:8080
-    # Sized for the 2Gi container limit on the 15Gi nodes: 1Gi heap + capped
-    # metaspace leaves headroom for JVM native memory/direct buffers, so the
-    # coordinator stays up between queries instead of being OOMKilled at idle.
-    query.max-memory=600MB
-    query.max-memory-per-node=600MB
-    query.max-total-memory=900MB
+    # Sized for the 2.5Gi container limit on the 13Gi nodes: 896m heap + 256m
+    # metaspace + 128m direct buffers leaves ~1.1Gi headroom for JVM thread
+    # stacks/glibc arenas, so the coordinator stays up between queries instead
+    # of being OOMKilled under idle RSS (~1.5Gi) plus query spikes.
+    query.max-memory=500MB
+    query.max-memory-per-node=500MB
+    query.max-total-memory=800MB
   node.properties: |
     node.environment=production
     node.id=velura-trino-1
     node.data-dir=/data/trino
   jvm.config: |
     -server
-    -Xmx1024m
-    -XX:MaxMetaspaceSize=320m
+    -Xms512m
+    -Xmx896m
+    -XX:MaxMetaspaceSize=256m
+    -XX:MaxDirectMemorySize=128m
     -XX:+UseG1GC
     -XX:G1HeapRegionSize=32M
     -XX:+ExplicitGCInvokesConcurrent
@@ -253,8 +256,8 @@ spec:
             periodSeconds: 30
             failureThreshold: 6
           resources:
-            requests: {cpu: 500m, memory: 768Mi}
-            limits: {cpu: "2", memory: 2Gi}
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "2", memory: 2560Mi}
           volumeMounts:
             - {name: trino-config, mountPath: /etc/trino, readOnly: true}
             - {name: trino-catalog, mountPath: /etc/trino/catalog, readOnly: true}
@@ -293,7 +296,16 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [velura-dbt-banking, lakehouse-bootstrap, airflow, ansible-semaphore, data-agent]
+                values: [velura-dbt-banking, lakehouse-bootstrap, airflow, ansible-semaphore]
+      ports:
+        - {protocol: TCP, port: 8080}
+    # The data-agent (aiops-agents namespace) queries Lakehouse for the support chat.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: aiops-agents
+          podSelector:
+            matchLabels: {app: data-agent}
       ports:
         - {protocol: TCP, port: 8080}
   egress:
