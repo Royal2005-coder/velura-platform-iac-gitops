@@ -1,6 +1,9 @@
 # Additional agent-platform components for the card-fraud-platform project:
 # support chat API, coordinator agent, data agent, and Qdrant vector store.
 # These complement the existing agentgateway and velura-readonly-mcp.
+# coordinator and data-agent stream answers from NVIDIA Nemotron 3.5 Super VL 120B
+# (OpenAI-compatible Integrate API); credentials come from the ExternalSecret
+# `aiops-agents-nvidia` (Vault kv v2 velura/aiops-agents/nvidia) at the bottom of this file.
 ---
 # Qdrant vector store for RAG over policy documents and runbooks.
 apiVersion: v1
@@ -48,6 +51,9 @@ spec:
             - {name: http, containerPort: 6333}
             - {name: grpc, containerPort: 6334}
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
           readinessProbe:
@@ -115,7 +121,13 @@ spec:
           env:
             - {name: DATA_AGENT_URL, value: "http://data-agent.aiops-agents.svc.cluster.local:8080"}
             - {name: MCP_SERVER_URL, value: "http://velura-readonly-mcp.aiops-agents.svc.cluster.local:8090"}
+            - {name: NVIDIA_API_KEY, valueFrom: {secretKeyRef: {name: aiops-agents-nvidia, key: nvidia-api-key}}}
+            - {name: NVIDIA_BASE_URL, valueFrom: {secretKeyRef: {name: aiops-agents-nvidia, key: nvidia-base-url}}}
+            - {name: NVIDIA_MODEL, valueFrom: {secretKeyRef: {name: aiops-agents-nvidia, key: nvidia-model}}}
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
           readinessProbe:
@@ -176,7 +188,13 @@ spec:
             - {name: MLFLOW_URL, value: "http://mlflow.data-platform.svc.cluster.local:5000"}
             - {name: TRINO_HOST, value: "trino.data-platform.svc.cluster.local"}
             - {name: TRINO_PORT, value: "8080"}
+            - {name: NVIDIA_API_KEY, valueFrom: {secretKeyRef: {name: aiops-agents-nvidia, key: nvidia-api-key}}}
+            - {name: NVIDIA_BASE_URL, valueFrom: {secretKeyRef: {name: aiops-agents-nvidia, key: nvidia-base-url}}}
+            - {name: NVIDIA_MODEL, valueFrom: {secretKeyRef: {name: aiops-agents-nvidia, key: nvidia-model}}}
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
           readinessProbe:
@@ -235,6 +253,9 @@ spec:
           env:
             - {name: COORDINATOR_URL, value: "http://coordinator.aiops-agents.svc.cluster.local:8080"}
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
           readinessProbe:
@@ -259,3 +280,34 @@ spec:
   selector: {app: support-chat}
   ports:
     - {name: http, port: 8080, targetPort: 8080}
+---
+# NVIDIA Integrate API credentials for coordinator + data-agent (never stored in git).
+# Source: Vault kv v2 path velura/aiops-agents/nvidia -> keys api_key, base_url, model.
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: aiops-agents-nvidia
+  namespace: aiops-agents
+  labels:
+    app.kubernetes.io/part-of: velura-aiops-agents
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: velura-aiops-agents
+    kind: ClusterSecretStore
+  target:
+    name: aiops-agents-nvidia
+    creationPolicy: Owner
+  data:
+    - secretKey: nvidia-api-key
+      remoteRef:
+        key: aiops-agents/nvidia
+        property: api_key
+    - secretKey: nvidia-base-url
+      remoteRef:
+        key: aiops-agents/nvidia
+        property: base_url
+    - secretKey: nvidia-model
+      remoteRef:
+        key: aiops-agents/nvidia
+        property: model

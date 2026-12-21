@@ -293,7 +293,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [velura-dbt-banking, lakehouse-bootstrap, airflow, ansible-semaphore]
+                values: [velura-dbt-banking, lakehouse-bootstrap, airflow, ansible-semaphore, data-agent]
       ports:
         - {protocol: TCP, port: 8080}
   egress:
