@@ -129,6 +129,8 @@ spec:
             - {name: AIRFLOW_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: airflow-secrets, key: admin-password}}}
             - {name: AIRFLOW__CORE__EXECUTOR, value: LocalExecutor}
             - {name: AIRFLOW__CORE__LOAD_EXAMPLES, value: "False"}
+            # Project DAGs (e.g. card_fraud_cdc_health) must be active on discovery.
+            - {name: AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION, value: "False"}
             # DAGs come from this git repository via the git-sync-dags sidecar
             # (airflow/dags/*.py at repo root, refreshed every 60s from main).
             - {name: AIRFLOW__CORE__DAGS_FOLDER, value: /opt/airflow/dags/current/airflow/dags}
