@@ -122,7 +122,8 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: coordinator
-          image: ghcr.io/royal2005-coder/velura-coordinator:1.0.0
+          # pinned by digest: CI rebuilds the floating :1.0.0 tag; bump here after each push
+          image: ghcr.io/royal2005-coder/velura-coordinator:1.0.0@sha256:b882a6c13224a32f4c379c939ac7ce8944bde13c98e1960244a6d3376613848c
           ports:
             - {name: http, containerPort: 8080}
           env:
@@ -187,7 +188,8 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: data-agent
-          image: ghcr.io/royal2005-coder/velura-data-agent:1.0.0
+          # pinned by digest: CI rebuilds the floating :1.0.0 tag; bump here after each push
+          image: ghcr.io/royal2005-coder/velura-data-agent:1.0.0@sha256:18288979ae393ac78243bb03837c4e3d32f16294225a5e5447b99be9dd4c079e
           ports:
             - {name: http, containerPort: 8080}
           env:
@@ -254,7 +256,8 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: support-chat
-          image: ghcr.io/royal2005-coder/velura-support-chat:1.0.0
+          # pinned by digest: CI rebuilds the floating :1.0.0 tag; bump here after each push
+          image: ghcr.io/royal2005-coder/velura-support-chat:1.0.0@sha256:80ea16e2a099140a5986e11fe37067698d1caab069b9cf2a824402197f1cc0f2
           ports:
             - {name: http, containerPort: 8080}
           env:
