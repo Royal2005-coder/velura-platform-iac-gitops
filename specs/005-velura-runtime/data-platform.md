@@ -20,9 +20,12 @@ Cloudflare tunnel and gated by Keycloak SSO (oauth2-proxy).
 
 - Keycloak realm `velura`, issuer https://auth.royalai.dev/realms/velura.
 - Client `oauth2-proxy` (confidential, standard flow). Explicit redirect URIs
-  `https://<host>/oauth2/callback` are registered for all 7 hosts above.
-  Wildcard `https://*.royalai.dev/oauth2/callback` does NOT work in Keycloak
-  (wildcards are only valid at the end of the URI), so add each new host explicitly.
+  `https://<host>/oauth2/callback` are registered for all hosts above plus
+  `kafka.royalai.dev` and `ansible.royalai.dev` (9+ hosts). Wildcard
+  `https://*.royalai.dev/oauth2/callback` does NOT work in Keycloak (wildcards
+  are only valid at the end of the URI), so add each new host explicitly.
+- NetworkPolicy `platform-auth-proxies` egress includes `ansible-semaphore:3000`
+  in the same namespace so `oauth2-proxy-ansible` can proxy to Semaphore.
 - oauth2-proxy v7.8.1 instances run in namespace `data-platform` as
   `oauth2-proxy-<app>` (one per host, 20m/32Mi requests). Args include
   `--allowed-role=developer` (both realm users `admin` and `developer` have it).

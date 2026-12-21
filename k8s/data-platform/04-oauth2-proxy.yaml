@@ -82,6 +82,14 @@ spec:
       podSelector:
         matchLabels:
           app: ml-pipeline-ui
+  # Ansible Semaphore in the same namespace (oauth2-proxy-ansible -> :3000).
+  - ports:
+    - port: 3000
+      protocol: TCP
+    to:
+    - podSelector:
+        matchLabels:
+          app: ansible-semaphore
   - ports:
     - port: 9002
       protocol: TCP
