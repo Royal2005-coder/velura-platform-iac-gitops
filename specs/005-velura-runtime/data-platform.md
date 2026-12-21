@@ -11,6 +11,8 @@ Cloudflare tunnel and gated by Keycloak SSO (oauth2-proxy).
 | https://mlflow.royalai.dev | mlflow.data-platform:5000 | MLflow v2.19.0, sqlite backend + 5Gi PVC |
 | https://kubeflow.royalai.dev | ml-pipeline-ui.kubeflow:80 | Kubeflow Pipelines standalone 2.5.0 |
 | https://datahub.royalai.dev | datahub-datahub-frontend.datahub:9002 | DataHub v1.10.0 GMS + frontend-react |
+| https://kafka.royalai.dev | kafka-console.streaming-data:8080 | Redpanda Console for Kafka topics/consumer groups |
+| https://ansible.royalai.dev | oauth2-proxy-ansible.data-platform:4180 | Ansible Semaphore v2.10.43 (project `card-fraud-platform`) |
 | https://clay.royalai.dev | velura-clay.b2b-leads:8000 | B2B enrichment UI |
 | https://career.royalai.dev | velura-career-hub.b2b-leads:8010 | Career hub UI |
 | https://leads-grafana.royalai.dev | velura-b2b-grafana.b2b-leads:3000 | B2B Grafana |

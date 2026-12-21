@@ -97,12 +97,40 @@ latest `__ts_ms`. JSON schemas are open (`additionalProperties: true`) so
   `automation/ansible/files/trino_count.py` to follow Trino `nextUri` paging).
   Trino's network policy admits the `ansible-semaphore` pod.
 
+## Admin access (SSO + local app logins)
+
+All public UIs are behind Keycloak SSO (realm `velura`, client `oauth2-proxy`).
+Use the realm user `admin` (`admin@royalai.dev`, roles `super_admin` +
+`developer`) for SSO; the client has explicit redirect URIs for every host
+(`https://<host>/oauth2/callback` — wildcard `*.royalai.dev` does not work in
+Keycloak). Verified end-to-end logins (200) for:
+
+| Host | Shows project #1 |
+| --- | --- |
+| https://ansible.royalai.dev | Semaphore project `card-fraud-platform`, 3 templates |
+| https://kafka.royalai.dev | 6 CDC topics `velura.cdc.core-banking.public.*` |
+| https://airflow.royalai.dev | DAG `card_fraud_cdc_health` (active, `*/30 * * * *`) |
+| https://datahub.royalai.dev | 14 Kafka topics + `card_fraud` bronze datasets |
+| https://mlflow.royalai.dev | MLflow tracking |
+| https://kubeflow.royalai.dev | Kubeflow Pipelines |
+
+Apps with their own login layer (after SSO): Airflow `admin` and Semaphore
+`admin` passwords are in Vault `velura/data-platform/airflow` and
+`velura/data-platform/ansible` (keys `admin-password`); DataHub native admin
+`datahub-admin@royalai.dev` is in Vault `velura/datahub/admin` (DataHub token
+auth is off, so the UI normally needs no second login). `oauth2-proxy-ansible`
+needs egress to `ansible-semaphore:3000` in `platform-auth-proxies`.
+
 ## Verification
 
 ```bash
 # Debezium connector + task RUNNING
 kubectl -n card-fraud exec deploy/velura-debezium-connect -- \
   curl -s http://localhost:8083/connectors/velura-core-banking-cdc/status
+
+# Airflow DAG: unpaused, scheduled/manual runs success
+kubectl -n data-platform exec deploy/airflow -c airflow -- airflow dags list | grep card_fraud
+kubectl -n data-platform exec deploy/airflow -c airflow -- airflow dags list-runs -d card_fraud_cdc_health
 
 # Bronze row counts via Trino (expected 3837/2000/2610/300/63/613)
 # or via Semaphore template "Verify card-fraud lakehouse tables"
