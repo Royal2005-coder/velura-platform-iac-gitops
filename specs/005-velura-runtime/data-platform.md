@@ -566,3 +566,10 @@ dataFlow/dataJob with `velura.app.events → velura.ato.alerts.cep` lineage.
 Spark is present as the PySpark batch medallion job, not as a long-running
 cluster. Each CDC topic is linked to its Iceberg bronze table via the
 `cdc_topic_urn()` helper (strips `core_banking_` before building the topic URN).
+
+### Flink CEP replay verification (2026-12-21)
+
+`simulation/stream/run.sh` completed against production Kafka: 30,000 app
+events replayed, 147 CEP alerts emitted, checkpoint restored across restart,
+`ato_cep` consumer lag 0, `session_mismatches: 0`. The embedded Flink SQL
+client is the real execution mode; no Flink Operator is deployed.

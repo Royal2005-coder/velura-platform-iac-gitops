@@ -186,3 +186,15 @@ Live CDC test performed: inserting and deleting a temporary customer produced
 `velura.cdc.core-banking.public.customers`, landed in
 `lakehouse.card_fraud.core_banking_customers`, and was cleaned up with Trino
 `DELETE` (table back to 3837 rows).
+
+### Production-like stream replay (Flink CEP)
+
+`simulation/stream/run.sh` was rerun against production Strimzi Kafka on
+2026-12-21. It sent 17,519 + 12,481 = **30,000** app events to
+`app_events_replay`, consumed them with the embedded Flink SQL CEP job,
+restored the checkpoint across a broker/pod restart, and produced **147**
+alerts (takeover 18, blocked_takeover 83, split_transfers 46) with
+`session_mismatches: 0`. Kafka group `ato_cep` shows `CURRENT-OFFSET=30000`,
+`LOG-END-OFFSET=30000`, `LAG=0`, and
+`ato_alerts_cep --from-beginning` returns real alert JSON. The Flink flow/job
+is registered in DataHub as `velura_ato_cep / ato_cep`.
