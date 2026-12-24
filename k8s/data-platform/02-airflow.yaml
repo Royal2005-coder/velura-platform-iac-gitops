@@ -105,7 +105,7 @@ spec:
       nodeSelector:
         kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020
       # SA airflow + token: the DAGs create dbt Jobs and run TTL cleanup
-      # (see k8s/data-platform/18-airflow-pipeline-rbac.yaml).
+      # (see k8s/namespaces/airflow-pod-ttl-rbac.yaml).
       serviceAccountName: airflow
       automountServiceAccountToken: true
       securityContext:

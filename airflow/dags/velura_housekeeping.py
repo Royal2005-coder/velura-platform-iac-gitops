@@ -14,8 +14,7 @@ Runs every 30 minutes and keeps the platform clean and alertable:
                        or the classification leaves HEALTHY; resolves the alert
                        again when the model is healthy.
 
-RBAC: k8s/data-platform/18-airflow-pipeline-rbac.yaml (SA data-platform/airflow; namespaced
-Roles only, no cluster-scoped permissions).
+RBAC: k8s/namespaces/airflow-pod-ttl-rbac.yaml (SA data-platform/airflow; namespaced Roles only).
 """
 from __future__ import annotations
 

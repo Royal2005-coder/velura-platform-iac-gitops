@@ -1,6 +1,46 @@
-# Namespaced RBAC for the velura_housekeeping Airflow DAG (SA data-platform/airflow):
-# pod TTL cleanup and CronJob policy audit in the project namespaces. The
-# data-platform namespace role is defined in k8s/data-platform/18-airflow-pipeline-rbac.yaml.
+# Namespaced RBAC for the card_fraud_pipeline and velura_housekeeping Airflow DAGs
+# (ServiceAccount data-platform/airflow). Applied by the velura-namespaces Kustomization
+# because it owns RBAC outside the data-platform namespace.
+#   data-platform : create/watch/delete dbt Jobs, read their pod logs, TTL-clean pods, audit CronJobs
+#   velura-sim, kubeflow, datahub, velura-vault : pod TTL cleanup + CronJob audit
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: airflow
+  namespace: data-platform
+  labels: {app: airflow, app.kubernetes.io/part-of: velura-data-platform}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: airflow-pipeline-runner
+  namespace: data-platform
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: airflow-pipeline-runner
+  namespace: data-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: airflow-pipeline-runner
+subjects:
+  - kind: ServiceAccount
+    name: airflow
+    namespace: data-platform
+---
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
