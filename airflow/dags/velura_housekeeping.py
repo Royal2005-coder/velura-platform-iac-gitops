@@ -14,7 +14,8 @@ Runs every 30 minutes and keeps the platform clean and alertable:
                        or the classification leaves HEALTHY; resolves the alert
                        again when the model is healthy.
 
-RBAC: k8s/data-platform/18-airflow-pipeline-rbac.yaml (SA data-platform/airflow).
+RBAC: k8s/data-platform/18-airflow-pipeline-rbac.yaml (SA data-platform/airflow; namespaced
+Roles only, no cluster-scoped permissions).
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ DRIFT_API = "http://drift-api.risk-hotpath.svc.cluster.local:8002/v1/drift"
 ALERTMANAGER = "http://alertmanager.observability.svc.cluster.local:9093"
 RUNBOOK = "https://github.com/Royal2005-coder/velura-platform-iac-gitops/blob/main/docs/runbooks/card-fraud-pipeline.md"
 POD_TTL_NAMESPACES = ["velura-sim", "data-platform", "kubeflow", "datahub"]
+AUDIT_NAMESPACES = ["velura-sim", "data-platform", "kubeflow", "datahub", "velura-vault"]
 TTL_SUCCEEDED = timedelta(hours=24)
 TTL_FAILED = timedelta(hours=6)
 TTL_UNKNOWN = timedelta(hours=2)
@@ -128,18 +130,19 @@ with DAG(
 
     @task
     def cronjob_policy_audit():
-        jobs = _k8s("GET", "/apis/batch/v1/cronjobs").get("items", [])
         violations, checked = [], 0
-        for cj in jobs:
-            ns, name = cj["metadata"]["namespace"], cj["metadata"]["name"]
-            spec = cj.get("spec", {})
-            if spec.get("suspend"):
-                continue
-            checked += 1
-            if spec.get("concurrencyPolicy") != "Forbid":
-                violations.append("%s/%s concurrencyPolicy=%s" % (ns, name, spec.get("concurrencyPolicy", "Allow(default)")))
-            if spec.get("jobTemplate", {}).get("spec", {}).get("backoffLimit") is None:
-                violations.append("%s/%s backoffLimit unset" % (ns, name))
+        for ns in AUDIT_NAMESPACES:
+            jobs = _k8s("GET", "/apis/batch/v1/namespaces/%s/cronjobs" % ns).get("items", [])
+            for cj in jobs:
+                name = cj["metadata"]["name"]
+                spec = cj.get("spec", {})
+                if spec.get("suspend"):
+                    continue
+                checked += 1
+                if spec.get("concurrencyPolicy") != "Forbid":
+                    violations.append("%s/%s concurrencyPolicy=%s" % (ns, name, spec.get("concurrencyPolicy", "Allow(default)")))
+                if spec.get("jobTemplate", {}).get("spec", {}).get("backoffLimit") is None:
+                    violations.append("%s/%s backoffLimit unset" % (ns, name))
         if violations:
             raise AirflowException("CronJob policy violations: %s" % violations)
         return {"active_cronjobs_checked": checked, "violations": []}
