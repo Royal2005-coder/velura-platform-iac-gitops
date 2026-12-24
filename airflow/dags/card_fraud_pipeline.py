@@ -353,7 +353,8 @@ with DAG(
             counts[table] = n
         return {"connector": CONNECTOR, "tasks": states, "bronze_rows": counts}
 
-    @task(sla=timedelta(minutes=10))
+    # NOTE: no SLA on this mapped task - Airflow rejects SLAs on dynamically mapped tasks.
+    @task
     def extract_table(table: str, key: str):
         rows, keys, max_ts, min_ts = _trino_row(
             "SELECT count(*), count(distinct %s), max(__ts_ms), min(__ts_ms) FROM lakehouse.card_fraud.%s"
