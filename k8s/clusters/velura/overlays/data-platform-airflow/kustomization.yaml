@@ -4,3 +4,5 @@ kind: Kustomization
 # DAGs come from airflow/dags/ via the git-sync-dags sidecar (see 02-airflow.yaml).
 resources:
   - ../../../../data-platform/02-airflow.yaml
+  # SA airflow + least-privilege RBAC for card_fraud_pipeline / velura_housekeeping DAGs.
+  - ../../../../data-platform/18-airflow-pipeline-rbac.yaml
