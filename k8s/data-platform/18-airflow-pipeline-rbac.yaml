@@ -1,0 +1,145 @@
+# Service account + least-privilege RBAC for the card_fraud_pipeline and
+# velura_housekeeping Airflow DAGs (airflow/dags/).
+#
+# The DAGs need three capabilities:
+#   1. create / watch / delete dbt Jobs in data-platform (same spec as
+#      k8s/data-platform/12-dbt.yaml) for the silver and gold stages;
+#   2. read pod logs of those Jobs for failure diagnostics;
+#   3. delete finished / failed pods older than the TTL (velura_housekeeping)
+#      and list CronJobs for the policy audit.
+# Everything else stays denied; the token is only mounted into the Airflow pod.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: airflow
+  namespace: data-platform
+  labels: {app: airflow, app.kubernetes.io/part-of: velura-data-platform}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: airflow-pipeline-runner
+  namespace: data-platform
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: airflow-pipeline-runner
+  namespace: data-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: airflow-pipeline-runner
+subjects:
+  - kind: ServiceAccount
+    name: airflow
+    namespace: data-platform
+---
+# Pod TTL cleanup in the other project namespaces (velura_housekeeping DAG).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: velura-airflow-pod-ttl
+  namespace: velura-sim
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velura-airflow-pod-ttl
+  namespace: velura-sim
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: velura-airflow-pod-ttl
+subjects:
+  - kind: ServiceAccount
+    name: airflow
+    namespace: data-platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: velura-airflow-pod-ttl
+  namespace: kubeflow
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velura-airflow-pod-ttl
+  namespace: kubeflow
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: velura-airflow-pod-ttl
+subjects:
+  - kind: ServiceAccount
+    name: airflow
+    namespace: data-platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: velura-airflow-pod-ttl
+  namespace: datahub
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: velura-airflow-pod-ttl
+  namespace: datahub
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: velura-airflow-pod-ttl
+subjects:
+  - kind: ServiceAccount
+    name: airflow
+    namespace: data-platform
+---
+# Read-only cluster inventory: CronJob policy audit (concurrencyPolicy / backoffLimit).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: velura-airflow-inventory-readonly
+rules:
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: velura-airflow-inventory-readonly
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: velura-airflow-inventory-readonly
+subjects:
+  - kind: ServiceAccount
+    name: airflow
+    namespace: data-platform

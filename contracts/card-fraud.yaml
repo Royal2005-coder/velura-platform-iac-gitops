@@ -7,7 +7,9 @@ description: >-
   project (cvinhnguyen/card-fraud-platform). Producer contract for the core
   banking production PostgreSQL source captured by Debezium logical
   replication (ExtractNewRecordState unwrapped) into Kafka CDC topics and the
-  Iceberg lakehouse `card_fraud` bronze tables consumed by dbt.
+  Iceberg lakehouse `card_fraud` bronze tables, refined by dbt into
+  silver (deduplicated, tombstones applied) and gold (dimensions, facts, PII-masked
+  view) datasets consumed by BI, fraud analytics and the AI agents.
 stewards: [platform-team]
 
 topics:
@@ -78,41 +80,234 @@ topics:
     owner: card-fraud-platform
     description: Debezium CDC rows for core_banking.public.disputes (fraud labels with delay).
 
+# CDC / lakehouse semantics that every consumer of the bronze tables must apply.
+semantics:
+  bronze:
+    format: iceberg
+    writeMode: append-only (Iceberg sink 1.6.1, no upsert)
+    opColumn: __op            # r = snapshot, c = insert, u = update, d = delete tombstone
+    tsColumn: __ts_ms         # Debezium ingestion epoch millis
+    deletedColumn: __deleted  # varchar; '' on snapshot rows ('r'), 'true'/'false' on streaming rows
+    deletedRule: "coalesce(nullif(lower(trim(__deleted)), ''), 'false') = 'true' OR __op = 'd'"
+    dedupeRule: "row_number() over (partition by <business key> order by __ts_ms desc, <table>_ts desc, op_priority desc) = 1"
+  silver:
+    materialization: table (rebuilt by dbt on every build, idempotent)
+    guarantee: one row per business key, tombstones removed, referential integrity tested
+  gold:
+    materialization: table
+    guarantee: dimensions and facts reconciled against silver by dbt tests and the Airflow DQ gate
+
 datasets:
+  # ---- bronze (CDC mirror, append-only) ----
   - name: core_banking_customers
     layer: bronze
     format: iceberg
     path: iceberg://lakehouse.card_fraud.core_banking_customers
     owner: card-fraud-platform
+    businessKey: customer_id
+    notes: "Replayed snapshot: 1-3 rows per customer_id; latest (__ts_ms, updated_ts) wins."
   - name: core_banking_accounts
     layer: bronze
     format: iceberg
     path: iceberg://lakehouse.card_fraud.core_banking_accounts
     owner: card-fraud-platform
+    businessKey: account_id
   - name: core_banking_cards
     layer: bronze
     format: iceberg
     path: iceberg://lakehouse.card_fraud.core_banking_cards
     owner: card-fraud-platform
+    businessKey: card_id
   - name: core_banking_merchants
     layer: bronze
     format: iceberg
     path: iceberg://lakehouse.card_fraud.core_banking_merchants
     owner: card-fraud-platform
+    businessKey: merchant_id
   - name: core_banking_ref_province_mapping
     layer: bronze
     format: iceberg
     path: iceberg://lakehouse.card_fraud.core_banking_ref_province_mapping
     owner: card-fraud-platform
+    businessKey: old_province_code
   - name: core_banking_disputes
     layer: bronze
     format: iceberg
     path: iceberg://lakehouse.card_fraud.core_banking_disputes
     owner: card-fraud-platform
+    businessKey: dispute_id
+  # ---- silver (dbt: deduplicated current state) ----
+  - name: silver_customers
+    layer: silver
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_silver.silver_customers
+    dbtModel: dbt/models/card_fraud/silver/silver_customers.sql
+    owner: card-fraud-platform
+    businessKey: customer_id
+    upstream: [core_banking_customers]
+    piiColumns: [full_name, dob, city, income_band]
+  - name: silver_accounts
+    layer: silver
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_silver.silver_accounts
+    dbtModel: dbt/models/card_fraud/silver/silver_accounts.sql
+    owner: card-fraud-platform
+    businessKey: account_id
+    upstream: [core_banking_accounts]
+  - name: silver_cards
+    layer: silver
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_silver.silver_cards
+    dbtModel: dbt/models/card_fraud/silver/silver_cards.sql
+    owner: card-fraud-platform
+    businessKey: card_id
+    upstream: [core_banking_cards]
+  - name: silver_merchants
+    layer: silver
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_silver.silver_merchants
+    dbtModel: dbt/models/card_fraud/silver/silver_merchants.sql
+    owner: card-fraud-platform
+    businessKey: merchant_id
+    upstream: [core_banking_merchants]
+  - name: silver_disputes
+    layer: silver
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_silver.silver_disputes
+    dbtModel: dbt/models/card_fraud/silver/silver_disputes.sql
+    owner: card-fraud-platform
+    businessKey: dispute_id
+    upstream: [core_banking_disputes]
+  - name: silver_province_mapping
+    layer: silver
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_silver.silver_province_mapping
+    dbtModel: dbt/models/card_fraud/silver/silver_province_mapping.sql
+    owner: card-fraud-platform
+    businessKey: old_province_code
+    upstream: [core_banking_ref_province_mapping]
+  # ---- gold (dbt: dimensions, facts, marts, masked view) ----
+  - name: dim_customers
+    layer: gold
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_gold.dim_customers
+    dbtModel: dbt/models/card_fraud/gold/dim_customers.sql
+    owner: card-fraud-platform
+    businessKey: customer_id
+    upstream: [silver_customers]
+    piiColumns: [full_name, dob, city]
+    maskedView: v_customers_masked
+  - name: dim_accounts
+    layer: gold
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_gold.dim_accounts
+    dbtModel: dbt/models/card_fraud/gold/dim_accounts.sql
+    owner: card-fraud-platform
+    businessKey: account_id
+    upstream: [silver_accounts]
+  - name: dim_cards
+    layer: gold
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_gold.dim_cards
+    dbtModel: dbt/models/card_fraud/gold/dim_cards.sql
+    owner: card-fraud-platform
+    businessKey: card_id
+    upstream: [silver_cards, silver_accounts]
+  - name: dim_merchants
+    layer: gold
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_gold.dim_merchants
+    dbtModel: dbt/models/card_fraud/gold/dim_merchants.sql
+    owner: card-fraud-platform
+    businessKey: merchant_id
+    upstream: [silver_merchants]
+  - name: dim_province_mapping
+    layer: gold
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_gold.dim_province_mapping
+    dbtModel: dbt/models/card_fraud/gold/dim_province_mapping.sql
+    owner: card-fraud-platform
+    businessKey: old_province_code
+    upstream: [silver_province_mapping]
+  - name: fct_disputes
+    layer: gold
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_gold.fct_disputes
+    dbtModel: dbt/models/card_fraud/gold/fct_disputes.sql
+    owner: card-fraud-platform
+    businessKey: dispute_id
+    upstream: [silver_disputes]
+  - name: mart_customer_360
+    layer: gold
+    format: iceberg
+    path: iceberg://lakehouse.analytics_card_fraud_gold.mart_customer_360
+    dbtModel: dbt/models/card_fraud/gold/mart_customer_360.sql
+    owner: card-fraud-platform
+    businessKey: customer_id
+    upstream: [dim_customers, dim_accounts, dim_cards]
+  - name: v_customers_masked
+    layer: gold
+    format: view
+    path: iceberg://lakehouse.analytics_card_fraud_gold.v_customers_masked
+    dbtModel: dbt/models/card_fraud/gold/v_customers_masked.sql
+    owner: card-fraud-platform
+    businessKey: customer_id
+    upstream: [dim_customers]
+    notes: "PII-masked view: full_name -> first char + '***', dob/city -> sha256 token prefix."
+
+pii:
+  classification:
+    - dataset: dim_customers
+      columns: [full_name, dob, city]
+      class: PII
+      masking: "v_customers_masked (first-char + *** for name, sha256 token for dob/city)"
+      allowedConsumers: [risk-hotpath scoring, fraud analytics (masked view), aiops-agents (masked view)]
+    - dataset: dim_customers
+      columns: [income_band, risk_tier]
+      class: SENSITIVE
+      masking: "none - restricted to card-fraud-platform analysts"
+  rules:
+    - "Non-privileged consumers (BI, agents, notebooks) read lakehouse.analytics_card_fraud_gold.v_customers_masked, never dim_customers."
+    - "DataHub carries the PII tag on dim_customers fields full_name/dob/city (published by card_fraud_pipeline publish_catalog)."
+    - "Do not export raw PII to Kafka topics, logs or LLM prompts."
+
+quality:
+  genericTests: dbt/models/card_fraud/schema.yml (unique, not_null, relationships, accepted_values)
+  singularTests:
+    - dbt/tests/card_fraud/assert_customers_silver_reconciles.sql
+    - dbt/tests/card_fraud/assert_deleted_semantics.sql
+    - dbt/tests/card_fraud/assert_disputes_silver_reconciles.sql
+    - dbt/tests/card_fraud/assert_gold_dims_not_empty.sql
+  gates:
+    - stage: silver
+      gate: "dbt build --select tag:card-fraud-silver (models + generic + singular tests)"
+    - stage: gold
+      gate: "dbt build --select tag:card-fraud-gold (models + generic + singular tests)"
+    - stage: publish
+      gate: "Airflow dq_gate: silver == alive bronze, gold dims == silver, masked view exposes no raw PII"
 
 dags:
   - id: card_fraud_cdc_health
     schedule: "*/30 * * * *"
     owner: card-fraud-platform
     source: airflow/dags/card_fraud_cdc_health.py
-    description: Verifies Debezium CDC freshness and row counts in the card_fraud lakehouse tables.
+    description: Verifies Debezium CDC connector and row counts in the card_fraud bronze tables.
+  - id: card_fraud_pipeline
+    schedule: "0 3 * * *"
+    owner: card-fraud-platform
+    source: airflow/dags/card_fraud_pipeline.py
+    description: >-
+      DataOps pipeline for project #1: CDC source check -> per-table bronze profiling ->
+      dbt build silver (models+tests) -> dbt build gold (models+tests) -> DQ reconciliation gate ->
+      DataHub catalog + lineage publish -> notify. Retries=2 with exponential backoff,
+      SLA per stage, failures/SLA misses pushed to Alertmanager (CardFraudPipelineFailed / CardFraudPipelineSlaMiss).
+  - id: velura_housekeeping
+    schedule: "*/30 * * * *"
+    owner: platform-team
+    source: airflow/dags/velura_housekeeping.py
+    description: >-
+      Pod TTL cleanup (Succeeded>24h, Failed>6h, Unknown>2h), CronJob policy audit
+      (concurrencyPolicy=Forbid + backoffLimit) and model drift alerting from drift-api
+      (CardFraudModelDrift when feature PSI > 0.2 or classification leaves HEALTHY).
+
+runbook: docs/runbooks/card-fraud-pipeline.md

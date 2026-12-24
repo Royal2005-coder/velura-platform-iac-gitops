@@ -15,3 +15,14 @@ models:
       banking:
         +schema: banking_marts
         +tags: ["banking", "data-platform"]
+    # Project #1 card-fraud-platform: CDC lakehouse silver + gold models.
+    # Default generate_schema_name appends the custom schema to the target
+    # schema (analytics), producing lakehouse.analytics_card_fraud_silver
+    # and lakehouse.analytics_card_fraud_gold.
+    card_fraud:
+      silver:
+        +schema: card_fraud_silver
+        +tags: ["card-fraud", "silver", "data-platform"]
+      gold:
+        +schema: card_fraud_gold
+        +tags: ["card-fraud", "gold", "data-platform"]

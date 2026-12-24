@@ -25,6 +25,8 @@ resources:
   # Feast feature store + JupyterLab notebooks for the card-fraud project.
   - 16-feast.yaml
   - 17-jupyter.yaml
+  # SA + least-privilege RBAC for the card_fraud_pipeline / velura_housekeeping DAGs.
+  - 18-airflow-pipeline-rbac.yaml
 generatorOptions:
   disableNameSuffixHash: true
 configMapGenerator:

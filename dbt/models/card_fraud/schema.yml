@@ -1,0 +1,199 @@
+version: 2
+
+# Silver / gold model contracts + data-quality tests for project #1
+# (card-fraud-platform CDC lakehouse). Generic tests run inside `dbt build`
+# (CronJob velura-dbt-banking and Airflow card_fraud_pipeline DQ gate).
+
+models:
+  - name: silver_customers
+    description: "Silver: deduplicated current-state customers (one row per customer_id, tombstones removed)."
+    meta:
+      layer: silver
+      pii_columns: [full_name, dob, city, income_band]
+    columns:
+      - name: customer_id
+        description: "Business key, unique after dedupe."
+        tests: [unique, not_null]
+      - name: full_name
+        description: "PII - customer legal name."
+        meta: {pii: true, pii_class: "PII"}
+        tests: [not_null]
+      - name: dob
+        description: "PII - date of birth token from core banking."
+        meta: {pii: true, pii_class: "PII"}
+      - name: city
+        description: "PII - residence city."
+        meta: {pii: true, pii_class: "PII"}
+      - name: income_band
+        meta: {pii: true, pii_class: "SENSITIVE"}
+        tests:
+          - accepted_values:
+              values: ['low', 'mid', 'medium', 'high', 'very_high']
+              config: {where: "income_band is not null"}
+      - name: risk_tier
+        tests:
+          - accepted_values:
+              values: ['low', 'medium', 'high', 'very_high']
+              config: {where: "risk_tier is not null"}
+      - name: _cdc_op
+        tests:
+          - accepted_values:
+              values: ['r', 'c', 'u']
+
+  - name: silver_accounts
+    description: "Silver: deduplicated current-state accounts."
+    meta: {layer: silver}
+    columns:
+      - name: account_id
+        tests: [unique, not_null]
+      - name: customer_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('silver_customers')
+              field: customer_id
+      - name: account_type
+        tests:
+          - accepted_values:
+              values: ['credit', 'checking', 'debit']
+
+  - name: silver_cards
+    description: "Silver: deduplicated current-state cards."
+    meta: {layer: silver}
+    columns:
+      - name: card_id
+        tests: [unique, not_null]
+      - name: account_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('silver_accounts')
+              field: account_id
+      - name: card_type
+        tests:
+          - accepted_values:
+              values: ['credit', 'debit']
+
+  - name: silver_merchants
+    description: "Silver: deduplicated current-state merchants."
+    meta: {layer: silver}
+    columns:
+      - name: merchant_id
+        tests: [unique, not_null]
+      - name: mcc
+        tests: [not_null]
+      - name: is_online
+        tests: [not_null]
+
+  - name: silver_disputes
+    description: "Silver: deduplicated current-state disputes (fraud labels)."
+    meta: {layer: silver}
+    columns:
+      - name: dispute_id
+        tests: [unique, not_null]
+      - name: transaction_id
+        tests: [not_null]
+      - name: reason_code
+        tests:
+          - accepted_values:
+              values: ['fraud_card_not_present', 'fraud_card_present', 'amount_differs', 'duplicate_charge', 'not_received']
+      - name: is_confirmed_fraud
+        tests: [not_null]
+
+  - name: silver_province_mapping
+    description: "Silver: deduplicated province mapping reference."
+    meta: {layer: silver}
+    columns:
+      - name: old_province_code
+        tests: [unique, not_null]
+
+  - name: dim_customers
+    description: "Gold dimension: current-state customers (PII columns declared in meta)."
+    meta:
+      layer: gold
+      pii_columns: [full_name, dob, city]
+      masked_view: v_customers_masked
+    columns:
+      - name: customer_id
+        tests: [unique, not_null]
+      - name: full_name
+        meta: {pii: true, pii_class: "PII"}
+        tests: [not_null]
+
+  - name: dim_accounts
+    description: "Gold dimension: current-state accounts."
+    meta: {layer: gold}
+    columns:
+      - name: account_id
+        tests: [unique, not_null]
+      - name: customer_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_customers')
+              field: customer_id
+
+  - name: dim_cards
+    description: "Gold dimension: cards with owning customer_id."
+    meta: {layer: gold}
+    columns:
+      - name: card_id
+        tests: [unique, not_null]
+      - name: account_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_accounts')
+              field: account_id
+      - name: customer_id
+        tests:
+          - relationships:
+              to: ref('dim_customers')
+              field: customer_id
+
+  - name: dim_merchants
+    description: "Gold dimension: merchants."
+    meta: {layer: gold}
+    columns:
+      - name: merchant_id
+        tests: [unique, not_null]
+
+  - name: dim_province_mapping
+    description: "Gold dimension: province mapping."
+    meta: {layer: gold}
+    columns:
+      - name: old_province_code
+        tests: [unique, not_null]
+
+  - name: fct_disputes
+    description: "Gold fact: card disputes with confirmation flag."
+    meta: {layer: gold}
+    columns:
+      - name: dispute_id
+        tests: [unique, not_null]
+      - name: transaction_id
+        tests: [not_null]
+      - name: is_confirmed_fraud
+        tests: [not_null]
+      - name: confirmed_fraud_flag
+        tests:
+          - accepted_values:
+              values: [0, 1]
+
+  - name: mart_customer_360
+    description: "Gold mart: customer 360 with account/card footprint."
+    meta: {layer: gold}
+    columns:
+      - name: customer_id
+        tests: [unique, not_null]
+      - name: n_accounts
+        tests: [not_null]
+
+  - name: v_customers_masked
+    description: "PII-masked customer view (column masking for non-privileged consumers)."
+    meta:
+      layer: gold
+      masking: "full_name first-char + ***; dob/city sha256 token"
+    columns:
+      - name: customer_id
+        tests: [unique, not_null]

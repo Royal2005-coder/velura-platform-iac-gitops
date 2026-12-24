@@ -51,7 +51,8 @@ spec:
           port: 8002
         - protocol: TCP
           port: 8010
-    # Data-platform -> Feast Redis online store (6379)
+    # Data-platform -> Feast Redis online store (6379) and read-only Drift API
+    # (8002, velura_housekeeping drift alert)
     - from:
         - namespaceSelector:
             matchLabels:
@@ -59,6 +60,8 @@ spec:
       ports:
         - protocol: TCP
           port: 6379
+        - protocol: TCP
+          port: 8002
     # Traefik Gateway (kube-system) -> KServe/ONNX scorer pods (8080)
     - from:
         - namespaceSelector:

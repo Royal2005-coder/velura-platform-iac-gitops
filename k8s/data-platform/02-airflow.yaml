@@ -104,7 +104,10 @@ spec:
     spec:
       nodeSelector:
         kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020
-      automountServiceAccountToken: false
+      # SA airflow + token: the DAGs create dbt Jobs and run TTL cleanup
+      # (see k8s/data-platform/18-airflow-pipeline-rbac.yaml).
+      serviceAccountName: airflow
+      automountServiceAccountToken: true
       securityContext:
         runAsNonRoot: true
         runAsUser: 50000
@@ -160,8 +163,8 @@ spec:
             initialDelaySeconds: 60
             failureThreshold: 6
           resources:
-            requests: {cpu: 250m, memory: 512Mi}
-            limits: {cpu: "1", memory: 1792Mi}
+            requests: {cpu: 250m, memory: 640Mi}
+            limits: {cpu: "1", memory: 2304Mi}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}

@@ -1,0 +1,50 @@
+version: 2
+
+# Bronze CDC mirror of core_banking (project #1 card-fraud-platform).
+# Written by Debezium 2.7.3 (ExtractNewRecordState, unwrap) -> Kafka topic
+# velura.cdc.core-banking.public.<table> -> Iceberg sink 1.6.1 (append-only).
+#
+# CDC semantics contract (validated on live data 24/12/2026):
+#   __op      : 'r' = snapshot row, 'c' = insert, 'u' = update, 'd' = delete
+#   __ts_ms   : Debezium ingestion timestamp (epoch millis, monotonic per event)
+#   __deleted : varchar. The Iceberg sink only materialises this column on
+#               tables that saw a DELETE. On snapshot rows ('r') the value is
+#               the EMPTY STRING, on streaming rows it is 'true' / 'false'.
+#               Consumers MUST normalise with
+#               coalesce(nullif(lower(trim(__deleted)), ''), 'false') = 'true'
+#               and also exclude __op = 'd' (tombstone rows).
+#   business keys: customer_id, account_id, card_id, merchant_id, dispute_id,
+#                  old_province_code. Duplicates exist because the snapshot was
+#                  replayed more than once; silver keeps the latest version per
+#                  key ordered by (__ts_ms desc, <table>_ts desc).
+sources:
+  - name: lakehouse_card_fraud
+    description: "Bronze CDC tables lakehouse.card_fraud.core_banking_* (owner card-fraud-platform)"
+    database: "{{ env_var('DBT_TRINO_CATALOG', 'lakehouse') }}"
+    schema: card_fraud
+    tables:
+      - name: core_banking_customers
+        description: "CDC mirror of core_banking.public.customers (SCD2 versions, replayed snapshot)."
+        meta: {layer: bronze, format: iceberg, owner: card-fraud-platform}
+        columns:
+          - name: customer_id
+            description: "Business key (not unique in bronze: replayed snapshot)."
+          - name: __op
+            description: "Debezium op: r/c/u/d"
+          - name: __deleted
+            description: "varchar tombstone flag: '' on snapshot rows, 'true'/'false' on streaming rows"
+      - name: core_banking_accounts
+        description: "CDC mirror of core_banking.public.accounts."
+        meta: {layer: bronze, format: iceberg, owner: card-fraud-platform}
+      - name: core_banking_cards
+        description: "CDC mirror of core_banking.public.cards."
+        meta: {layer: bronze, format: iceberg, owner: card-fraud-platform}
+      - name: core_banking_merchants
+        description: "CDC mirror of core_banking.public.merchants."
+        meta: {layer: bronze, format: iceberg, owner: card-fraud-platform}
+      - name: core_banking_disputes
+        description: "CDC mirror of core_banking.public.disputes (fraud labels with delay)."
+        meta: {layer: bronze, format: iceberg, owner: card-fraud-platform}
+      - name: core_banking_ref_province_mapping
+        description: "CDC mirror of core_banking.public.ref_province_mapping (63 -> 34 units)."
+        meta: {layer: bronze, format: iceberg, owner: card-fraud-platform}

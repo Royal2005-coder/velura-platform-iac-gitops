@@ -23,6 +23,14 @@ spec:
       ports:
         - protocol: TCP
           port: 9002
+    # data-platform Airflow (card_fraud_pipeline publish_catalog) -> GMS 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: data-platform
+      ports:
+        - protocol: TCP
+          port: 8080
     # Observability scraping (GMS 8080, frontend 9002, actuator 4319, OpenSearch 9200)
     - from:
         - namespaceSelector:
