@@ -3,3 +3,5 @@ kind: Kustomization
 resources:
   - namespaces.yaml
   - psa-workload-namespaces.yaml
+  # Namespaced RBAC for the velura_housekeeping DAG (SA data-platform/airflow).
+  - airflow-pod-ttl-rbac.yaml
