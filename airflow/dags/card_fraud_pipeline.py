@@ -2,8 +2,17 @@
 
 Orchestrates the full DataOps flow for the core-banking CDC lakehouse:
 
-    check_cdc_sources -> extract_table[6] -> dbt_build_silver -> dbt_build_gold
+    ensure_cdc_running -> check_cdc_sources -> wait_trino_ready
+        -> extract_table[6] -> dbt_build_silver -> dbt_build_gold
         -> dq_gate -> publish_catalog -> notify
+
+* ensure_cdc_running : self-heal step. Reads the Debezium connector status and,
+                    when the connector or a task is not RUNNING, restarts it
+                    through the Kafka Connect REST API (includeTasks=true),
+                    polling up to 120s until every task is RUNNING again.
+* wait_trino_ready: polls Trino /v1/info until the coordinator reports
+                    starting=false, so dbt/Trino never hit 'Connection refused'
+                    right after a Trino restart.
 
 * extract_table   : per-table profiling of the bronze Iceberg mirror through
                     Trino (rows, distinct business keys, duplicate ratio, max
@@ -20,7 +29,7 @@ Orchestrates the full DataOps flow for the core-banking CDC lakehouse:
 * notify          : writes the run summary to the task log. Failures and SLA
                     misses are pushed to Alertmanager with a runbook URL.
 
-Reliability: every task retries twice with exponential backoff; a failed run
+Reliability: every task retries three times with exponential backoff; a failed run
 raises CardFraudPipelineFailed and an SLA miss raises CardFraudPipelineSlaMiss.
 Source of truth: this file in airflow/dags/ (git-sync sidecar), declared in
 contracts/card-fraud.yaml.
@@ -317,7 +326,7 @@ def _govern(urn, failures, extra_props=None):
 # --------------------------------------------------------------------------
 default_args = {
     "owner": "card-fraud-platform",
-    "retries": 2,
+    "retries": 3,
     "retry_delay": timedelta(minutes=2),
     "retry_exponential_backoff": True,
     "max_retry_delay": timedelta(minutes=10),
@@ -336,6 +345,66 @@ with DAG(
     sla_miss_callback=_on_sla_miss,
     tags=["velura", "card-fraud", "dataops", "lakehouse"],
 ) as dag:
+
+    @task(sla=timedelta(minutes=10))
+    def ensure_cdc_running():
+        """Self-heal Debezium before the hard gate: restart FAILED tasks via the
+        Kafka Connect REST API, then poll until connector + tasks are RUNNING."""
+        def _status():
+            return json.loads(_http(DEBEZIUM + "/connectors/%s/status" % CONNECTOR, timeout=15))
+
+        def _unhealthy(st):
+            if st.get("connector", {}).get("state") != "RUNNING":
+                return True
+            tasks = st.get("tasks", [])
+            return not tasks or any(t.get("state") != "RUNNING" for t in tasks)
+
+        st = _status()
+        actions = []
+        if _unhealthy(st):
+            failed_tasks = [t["id"] for t in st.get("tasks", []) if t.get("state") != "RUNNING"]
+            actions.append("restart connector=%s tasks=%s (states before: connector=%s tasks=%s)"
+                           % (CONNECTOR, failed_tasks, st.get("connector", {}).get("state"),
+                              [t.get("state") for t in st.get("tasks", [])]))
+            for query in ("?includeTasks=true&onlyFailed=true", "?includeTasks=true"):
+                try:
+                    _http(DEBEZIUM + "/connectors/%s/restart%s" % (CONNECTOR, query), b"", {}, "POST", timeout=30)
+                    actions.append("POST /restart%s -> 2xx" % query)
+                    break
+                except Exception as exc:
+                    actions.append("POST /restart%s failed: %s" % (query, exc))
+            deadline = time.time() + 120
+            while time.time() < deadline:
+                time.sleep(5)
+                st = _status()
+                if not _unhealthy(st):
+                    break
+        states = [t.get("state") for t in st.get("tasks", [])]
+        print("ensure_cdc_running: connector=%s tasks=%s actions=%s"
+              % (st.get("connector", {}).get("state"), states, actions))
+        if _unhealthy(st):
+            raise AirflowException("Debezium still not RUNNING after auto-restart: %s (actions=%s)"
+                                   % (st, actions))
+        return {"connector": CONNECTOR, "tasks": states, "actions": actions}
+
+    @task(sla=timedelta(minutes=10))
+    def wait_trino_ready():
+        """Wait for Trino coordinator to report ready (guards dbt against
+        'Connection refused' while the coordinator is still starting)."""
+        deadline = time.time() + 300
+        last = None
+        while time.time() < deadline:
+            try:
+                info = json.loads(_http(TRINO + "/v1/info", timeout=10))
+                if info.get("starting") is False and info.get("coordinator", True):
+                    print("Trino ready: version=%s starting=%s" % (info.get("nodeVersion", {}).get("version"),
+                                                                    info.get("starting")))
+                    return {"trino": "ready", "version": info.get("nodeVersion", {}).get("version")}
+                last = info
+            except Exception as exc:
+                last = str(exc)
+            time.sleep(5)
+        raise AirflowException("Trino not ready after 300s: %s" % (last,))
 
     @task(sla=timedelta(minutes=10))
     def check_cdc_sources():
@@ -507,7 +576,9 @@ with DAG(
         print("CARD_FRAUD_PIPELINE_SUMMARY " + json.dumps(summary))
         return summary
 
+    heal = ensure_cdc_running()
     src = check_cdc_sources()
+    trino_up = wait_trino_ready()
     ext = extract_table.expand(table=list(TABLES.keys()), key=list(TABLES.values()))
     sil = dbt_build_silver()
     gld = dbt_build_gold()
@@ -515,4 +586,4 @@ with DAG(
     cat = publish_catalog()
     done = notify(src, ext, sil, gld, gate, cat)
 
-    src >> ext >> sil >> gld >> gate >> cat >> done
+    heal >> src >> trino_up >> ext >> sil >> gld >> gate >> cat >> done

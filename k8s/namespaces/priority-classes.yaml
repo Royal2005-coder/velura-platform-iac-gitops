@@ -1,0 +1,23 @@
+# Priority classes for the Velura data platform (cluster-scoped).
+# Critical-path workloads (Kafka, Trino, Kafka Connect, Airflow) are protected
+# from preemption and eviction under node memory pressure; ML / catalog / agent
+# workloads use the standard class so they yield first when a node is tight.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: velura-critical
+  labels: {app.kubernetes.io/part-of: velura-data-platform}
+value: 1000000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: "Velura data platform critical path: Kafka, Trino, Kafka Connect, Airflow"
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: velura-standard
+  labels: {app.kubernetes.io/part-of: velura-data-platform}
+value: 10000
+globalDefault: false
+preemptionPolicy: Never
+description: "Velura data platform standard workloads (ML, catalog, agents)"

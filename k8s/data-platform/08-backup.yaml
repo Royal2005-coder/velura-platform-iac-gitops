@@ -206,8 +206,8 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
-      backoffLimit: 1
-      activeDeadlineSeconds: 1800
+      backoffLimit: 3
+      activeDeadlineSeconds: 2400
       ttlSecondsAfterFinished: 259200
       template:
         metadata:
@@ -274,8 +274,8 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
-      backoffLimit: 1
-      activeDeadlineSeconds: 900
+      backoffLimit: 3
+      activeDeadlineSeconds: 1800
       ttlSecondsAfterFinished: 259200
       template:
         metadata:
@@ -349,8 +349,8 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
-      backoffLimit: 1
-      activeDeadlineSeconds: 600
+      backoffLimit: 3
+      activeDeadlineSeconds: 900
       ttlSecondsAfterFinished: 259200
       template:
         metadata:

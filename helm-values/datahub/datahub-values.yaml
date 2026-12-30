@@ -39,7 +39,7 @@ datahub-gms:
   # Cap the JVM heap so the GMS stays well below the 1Gi limit on the 16GB nodes.
   extraEnvs:
     - name: JAVA_TOOL_OPTIONS
-      value: "-Xms192m -Xmx384m"
+      value: "-Xms192m -Xmx320m"
   resources:
     requests:
       cpu: 100m

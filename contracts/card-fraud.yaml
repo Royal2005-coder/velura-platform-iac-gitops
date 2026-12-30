@@ -297,9 +297,10 @@ dags:
     owner: card-fraud-platform
     source: airflow/dags/card_fraud_pipeline.py
     description: >-
-      DataOps pipeline for project #1: CDC source check -> per-table bronze profiling ->
+      DataOps pipeline for project #1: Debezium self-heal (ensure_cdc_running) -> CDC source check ->
+      Trino readiness probe (wait_trino_ready) -> per-table bronze profiling ->
       dbt build silver (models+tests) -> dbt build gold (models+tests) -> DQ reconciliation gate ->
-      DataHub catalog + lineage publish -> notify. Retries=2 with exponential backoff,
+      DataHub catalog + lineage publish -> notify. Retries=3 with exponential backoff,
       SLA per stage, failures/SLA misses pushed to Alertmanager (CardFraudPipelineFailed / CardFraudPipelineSlaMiss).
   - id: velura_housekeeping
     schedule: "*/30 * * * *"

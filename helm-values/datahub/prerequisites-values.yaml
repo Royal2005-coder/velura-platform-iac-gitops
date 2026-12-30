@@ -5,7 +5,7 @@ opensearch:
   replicas: 1
   serviceMonitor:
     enabled: false
-  opensearchJavaOpts: "-Xms384m -Xmx512m"
+  opensearchJavaOpts: "-Xms320m -Xmx384m"
   resources:
     requests:
       cpu: 100m

@@ -223,6 +223,7 @@ spec:
       labels: {app: trino}
     spec:
       automountServiceAccountToken: false
+      priorityClassName: velura-critical
       nodeSelector:
         kubernetes.io/hostname: kubernet1-optiplex-tower-plus-7020
       securityContext:
@@ -255,9 +256,11 @@ spec:
             httpGet: {path: /v1/info, port: 8080}
             periodSeconds: 30
             failureThreshold: 6
+          # Guaranteed QoS: requests == limits so the coordinator is not
+          # evicted and cannot be OOM-killed by a burst (holds ~2.1 GiB).
           resources:
-            requests: {cpu: 500m, memory: 1Gi}
-            limits: {cpu: "2", memory: 2560Mi}
+            requests: {cpu: "1", memory: 2560Mi}
+            limits: {cpu: "1", memory: 2560Mi}
           volumeMounts:
             - {name: trino-config, mountPath: /etc/trino, readOnly: true}
             - {name: trino-catalog, mountPath: /etc/trino/catalog, readOnly: true}

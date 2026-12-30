@@ -15,13 +15,24 @@ groups:
           summary: "Data platform job failed: {{ $labels.namespace }}/{{ $labels.job_name }}"
           description: A DataHub catalog sync, MLflow backup or KFP fraud-training job reported failed pods. Inspect the job logs, fix the cause and trigger a manual run. Keep failed job evidence until the cause is recorded.
       - alert: DataPlatformCronJobStale
-        expr: (time() - kube_cronjob_status_last_successful_time{cronjob=~"velura-backup-mlflow|velura-bank-fraud-train|velura-datahub-sync|velura-backup|vault-snapshot-backup"} > 93600)
+        # Daily jobs only. The weekly KFP fraud training CronJob (Monday 03:30)
+        # is covered by DataPlatformWeeklyJobStale; mixing it into the 26h window
+        # produced a false positive every week.
+        expr: (time() - kube_cronjob_status_last_successful_time{cronjob=~"velura-backup-mlflow|velura-datahub-sync|velura-backup|vault-snapshot-backup|velura-dbt-banking"} > 93600)
         for: 15m
         labels:
           severity: critical
         annotations:
-          summary: "Data platform CronJob has no successful run in 26h: {{ $labels.namespace }}/{{ $labels.cronjob }}"
-          description: Daily jobs (MLflow backup, Velura state backup, Vault snapshot, KFP fraud training, DataHub catalog sync) must complete at least once per day. Check CronJob suspend state, job history, pod events and the target storage or service.
+          summary: "Data platform daily CronJob has no successful run in 26h: {{ $labels.namespace }}/{{ $labels.cronjob }}"
+          description: Daily jobs (MLflow backup, Velura state backup, Vault snapshot, DataHub catalog sync, dbt banking build) must complete at least once per day. Check CronJob suspend state, job history, pod events and the target storage or service.
+      - alert: DataPlatformWeeklyJobStale
+        expr: (time() - kube_cronjob_status_last_successful_time{cronjob="velura-bank-fraud-train"} > 691200)
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Weekly data platform CronJob has no successful run in 8 days: {{ $labels.namespace }}/{{ $labels.cronjob }}"
+          description: The KFP fraud-training CronJob runs weekly (Monday 03:30 ICT); an 8-day window allows one missed schedule before alerting. Check the CronJob, the KFP pipeline run and MLflow registration.
       - alert: DataPlatformWorkloadUnavailable
         expr: kube_deployment_status_replicas_available{namespace=~"datahub|data-platform", deployment=~"datahub-datahub-gms|datahub-datahub-frontend|mlflow|airflow|cloudflared-dataplatform"} < 1
         for: 10m

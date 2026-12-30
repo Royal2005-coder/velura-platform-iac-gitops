@@ -114,16 +114,20 @@ spec:
     offset.flush.timeout.ms: "30000"
   jvmOptions:
     -Xms: 256m
-    -Xmx: 768m
+    -Xmx: 512m
   resources:
+    # Right-sized for the 3-node velura-k3s cluster: the sink container peaks
+    # around 380-420Mi RSS with a 512m heap, so the old 1280Mi limit only
+    # inflated node limit over-commit without being usable.
     requests:
       cpu: 300m
-      memory: 512Mi
+      memory: 384Mi
     limits:
       cpu: "1"
-      memory: 1280Mi
+      memory: 1024Mi
   template:
     pod:
+      priorityClassName: velura-critical
       imagePullSecrets:
         - name: ghcr-pull
       securityContext:

@@ -71,6 +71,7 @@ def test_expected_rules_and_metadata() -> None:
     assert set(rules) == {
         "DataPlatformJobFailed",
         "DataPlatformCronJobStale",
+        "DataPlatformWeeklyJobStale",
         "DataPlatformWorkloadUnavailable",
     }
     assert rules["DataPlatformJobFailed"]["labels"]["severity"] == "warning"
@@ -79,6 +80,8 @@ def test_expected_rules_and_metadata() -> None:
     assert rules["DataPlatformCronJobStale"]["for"] == "15m"
     assert rules["DataPlatformWorkloadUnavailable"]["labels"]["severity"] == "critical"
     assert rules["DataPlatformWorkloadUnavailable"]["for"] == "10m"
+    assert rules["DataPlatformWeeklyJobStale"]["labels"]["severity"] == "warning"
+    assert rules["DataPlatformWeeklyJobStale"]["for"] == "30m"
     for rule in rules.values():
         assert rule["annotations"]["summary"] and rule["annotations"]["description"]
 
@@ -118,6 +121,21 @@ def test_cronjob_stale_alert() -> None:
         ("datahub", "velura-datahub-sync"),
         ("data-platform", "velura-backup-mlflow"),
     }
+    # the weekly fraud-training job must NOT be selected by the daily rule
+    weekly = [({"namespace": "kubeflow", "cronjob": "velura-bank-fraud-train"}, NOW - 200000)]
+    assert evaluate(expr, weekly) == []
+
+
+def test_weekly_cronjob_stale_alert() -> None:
+    expr = _rules()["DataPlatformWeeklyJobStale"]["expr"]
+    samples = [
+        ({"namespace": "kubeflow", "cronjob": "velura-bank-fraud-train"}, NOW - 691201),  # stale
+        ({"namespace": "kubeflow", "cronjob": "velura-bank-fraud-train"}, NOW - 691200),  # exactly 8d: not >
+        ({"namespace": "kubeflow", "cronjob": "velura-bank-fraud-train"}, NOW - 500000),  # fresh
+        ({"namespace": "data-platform", "cronjob": "velura-backup-mlflow"}, NOW - 200000),  # not selected
+    ]
+    fired = evaluate(expr, samples)
+    assert {(l["namespace"], l["cronjob"]) for l in fired} == {("kubeflow", "velura-bank-fraud-train")}
 
 
 def test_workload_unavailable_alert() -> None:

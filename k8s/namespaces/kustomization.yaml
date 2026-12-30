@@ -5,3 +5,5 @@ resources:
   - psa-workload-namespaces.yaml
   # Namespaced RBAC for the velura_housekeeping DAG (SA data-platform/airflow).
   - airflow-pod-ttl-rbac.yaml
+  # Cluster-scoped priority classes used by the data-platform workloads.
+  - priority-classes.yaml

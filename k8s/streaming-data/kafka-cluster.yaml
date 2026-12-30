@@ -18,15 +18,16 @@ spec:
   resources:
     requests:
       cpu: 250m
-      memory: 384Mi
+      memory: 448Mi
     limits:
       cpu: "1"
-      memory: 768Mi
+      memory: 896Mi
   jvmOptions:
     -Xms: 256m
     -Xmx: 384m
   template:
     pod:
+      priorityClassName: velura-critical
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -77,6 +78,7 @@ spec:
   entityOperator:
     template:
       pod:
+        priorityClassName: velura-critical
         securityContext:
           runAsNonRoot: true
           seccompProfile:

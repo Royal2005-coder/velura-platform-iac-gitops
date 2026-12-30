@@ -108,6 +108,7 @@ spec:
       # (see k8s/namespaces/airflow-pod-ttl-rbac.yaml).
       serviceAccountName: airflow
       automountServiceAccountToken: true
+      priorityClassName: velura-critical
       securityContext:
         runAsNonRoot: true
         runAsUser: 50000
@@ -140,8 +141,11 @@ spec:
             - {name: AIRFLOW__LOGGING__BASE_LOG_FOLDER, value: /opt/airflow/logs}
             - {name: AIRFLOW__WEBSERVER__BASE_URL, value: https://airflow.royalai.dev}
             - {name: AIRFLOW__WEBSERVER__WORKERS, value: "1"}
-            - {name: AIRFLOW__CORE__PARALLELISM, value: "2"}
-            - {name: AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG, value: "2"}
+            # 6 mapped extract_table instances plus dq/publish must be able to run
+            # together; at 2 the mapped tasks starved every other DAG (housekeeping
+            # tasks stayed queued for days).
+            - {name: AIRFLOW__CORE__PARALLELISM, value: "8"}
+            - {name: AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG, value: "8"}
             - {name: AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG, value: "1"}
             - {name: AIRFLOW__SCHEDULER__PARSING_PROCESSES, value: "1"}
             - {name: AIRFLOW__WEBSERVER__WORKER_REFRESH_BATCH_SIZE, value: "5"}

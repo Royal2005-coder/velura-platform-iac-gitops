@@ -57,9 +57,47 @@ def _trino_scalar(sql: str):
     raise RuntimeError(f"Trino returned no data for: {sql}")
 
 
-def check_card_fraud_cdc():
+def _connector_status():
     with urllib.request.urlopen(DEBEZIUM + f"/connectors/{CONNECTOR}/status", timeout=15) as resp:
-        status = json.load(resp)
+        return json.load(resp)
+
+
+def _unhealthy(status):
+    if status.get("connector", {}).get("state") != "RUNNING":
+        return True
+    states = [t.get("state") for t in status.get("tasks", [])]
+    return not states or any(s != "RUNNING" for s in states)
+
+
+def _restart_connector():
+    """Kafka Connect REST: restart the connector and its failed tasks."""
+    req = urllib.request.Request(
+        DEBEZIUM + f"/connectors/{CONNECTOR}/restart?includeTasks=true&onlyFailed=true",
+        data=b"", method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.status
+    except Exception as exc:  # fall back to restarting everything
+        req = urllib.request.Request(
+            DEBEZIUM + f"/connectors/{CONNECTOR}/restart?includeTasks=true", data=b"", method="POST")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            print(f"restart(onlyFailed) failed: {exc}; full restart -> {resp.status}")
+            return resp.status
+
+
+def check_card_fraud_cdc():
+    status = _connector_status()
+    healed = False
+    if _unhealthy(status):
+        print(f"Debezium unhealthy, restarting: connector={status.get('connector', {}).get('state')} "
+              f"tasks={[t.get('state') for t in status.get('tasks', [])]}")
+        _restart_connector()
+        healed = True
+        for _ in range(12):
+            time.sleep(5)
+            status = _connector_status()
+            if not _unhealthy(status):
+                break
     if status.get("connector", {}).get("state") != "RUNNING":
         raise ValueError(f"Debezium connector not RUNNING: {status}")
     task_states = [t.get("state") for t in status.get("tasks", [])]

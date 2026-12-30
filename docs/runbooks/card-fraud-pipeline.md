@@ -26,8 +26,13 @@ PostgreSQL core_banking ──Debezium──▶ Kafka velura.cdc.core-banking.pu
 
 ### CardFraudPipelineFailed
 1. Open the failed task log in Airflow (`card_fraud_pipeline` → run → task).
-2. `check_cdc_sources` / `extract_table`: check `kubectl -n card-fraud get pods` and
+2. `ensure_cdc_running` / `check_cdc_sources`: the DAG already calls
+   `POST /connectors/velura-core-banking-cdc/restart?includeTasks=true&onlyFailed=true` and polls up
+   to 120s before failing. If it still fails check `kubectl -n card-fraud get pods` and
    `curl http://velura-debezium-connect.card-fraud:8083/connectors/velura-core-banking-cdc/status`.
+   `wait_trino_ready` polls `http://trino.data-platform.svc.cluster.local:8080/v1/info` until
+   `starting=false` (300s budget); if it times out check the Trino coordinator pod events/memory.
+   `extract_table`: bronze table empty or Trino query error - inspect the query in Trino.
 3. `dbt_build_*`: the task log contains the last lines of the dbt Job log. Reproduce with
    `kubectl -n data-platform create job --from=cronjob/velura-dbt-banking dbt-debug-$(date +%s)`
    or run the model query in Trino (`/v1/statement`, user `svc_airflow`).
@@ -36,6 +41,11 @@ PostgreSQL core_banking ──Debezium──▶ Kafka velura.cdc.core-banking.pu
    (`lakehouse.analytics_card_fraud_silver|gold`). Most common cause: bronze empty or a
    contract change in the CDC payload.
 5. Re-run the failed run: Airflow UI → Clear tasks (or `airflow tasks clear card_fraud_pipeline -t <task>`).
+
+### DataPlatformWeeklyJobStale
+Weekly CronJobs (`velura-bank-fraud-train`, schedule `0 2 * * 0`) are excluded from the daily
+`DataPlatformCronJobStale` alert and covered by their own weekly threshold (8 days). Check
+`kubectl -n kubeflow get cronjob velura-bank-fraud-train` and the last KFP run.
 
 ### CardFraudPipelineSlaMiss
 A stage exceeded its SLA (source check 10m, extract 10m, silver 25m, gold 25m, gate 10m,

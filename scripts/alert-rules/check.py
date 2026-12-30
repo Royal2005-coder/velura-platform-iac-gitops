@@ -18,6 +18,7 @@ REQUIRED_DP_ALERTS = {
     "DataPlatformJobFailed": "warning",
     "DataPlatformCronJobStale": "critical",
     "DataPlatformWorkloadUnavailable": "critical",
+    "DataPlatformWeeklyJobStale": "warning",
 }
 
 
