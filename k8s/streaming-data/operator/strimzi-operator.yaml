@@ -51,10 +51,13 @@ spec:
                   seccompProfile:
                     type: RuntimeDefault
   values:
+    # The operator JVM settles around 430-470Mi RSS (informers + Netty buffers
+    # on top of a small heap), which tripped ContainerMemoryPressure at >80%
+    # of the old 512Mi limit. 768Mi keeps it near 60% without changing QoS.
     resources:
       requests:
         cpu: 100m
         memory: 256Mi
       limits:
         cpu: 500m
-        memory: 512Mi
+        memory: 768Mi
