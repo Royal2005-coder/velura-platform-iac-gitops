@@ -1,0 +1,44 @@
+# Right-sizing + Pod Security "restricted" remediation for the KFP cache-server
+# (installed with the kubeflow manifests, not rendered by this repository).
+# Partial Deployment object applied server-side (Flux SSA): only the resource
+# requests/limits and securityContext are owned here, image/env/args stay owned
+# by the original installer. Before this patch the pod had no requests/limits
+# (QoS BestEffort) and was repeatedly evicted under node memory pressure
+# (116 restarts in 10 days); it peaks around 15Mi RSS.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: cache-server
+    application-crd-id: kubeflow-pipelines
+  name: cache-server
+  namespace: kubeflow
+spec:
+  selector:
+    matchLabels:
+      app: cache-server
+      application-crd-id: kubeflow-pipelines
+  template:
+    metadata:
+      labels:
+        app: cache-server
+        application-crd-id: kubeflow-pipelines
+    spec:
+      containers:
+      - name: server
+        resources:
+          requests:
+            cpu: 20m
+            memory: 64Mi
+          limits:
+            cpu: 100m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          runAsNonRoot: true
+          runAsUser: 1000
+          seccompProfile:
+            type: RuntimeDefault

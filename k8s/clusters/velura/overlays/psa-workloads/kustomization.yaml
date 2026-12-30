@@ -10,4 +10,5 @@ kind: Kustomization
 # Kustomization) and lets the data-platform tenant SA manage that Deployment.
 resources:
   - cache-deployer-deployment.yaml
+  - cache-server-deployment.yaml
   - redis.yaml
