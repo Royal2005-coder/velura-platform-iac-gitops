@@ -7,13 +7,13 @@ groups:
     interval: 30s
     rules:
       - alert: DataPlatformJobFailed
-        expr: kube_job_status_failed{namespace=~"datahub|data-platform|kubeflow", job_name=~"(velura-)?datahub-sync-.*|velura-backup-mlflow-.*|velura-bank-fraud-train-.*"} > 0
+        expr: kube_job_status_failed{namespace=~"datahub|data-platform|kubeflow", job_name=~"(velura-)?datahub-sync-.*|velura-backup-mlflow-.*|velura-bank-fraud-train-.*|velura-dbt-banking-.*"} > 0
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Data platform job failed: {{ $labels.namespace }}/{{ $labels.job_name }}"
-          description: A DataHub catalog sync, MLflow backup or KFP fraud-training job reported failed pods. Inspect the job logs, fix the cause and trigger a manual run. Keep failed job evidence until the cause is recorded.
+          description: A DataHub catalog sync, MLflow backup, dbt banking build or KFP fraud-training job reported failed pods. Inspect the job logs, fix the cause and trigger a manual run. Keep failed job evidence until the cause is recorded.
       - alert: DataPlatformCronJobStale
         # Daily jobs only. The weekly KFP fraud training CronJob (Monday 03:30)
         # is covered by DataPlatformWeeklyJobStale; mixing it into the 26h window
