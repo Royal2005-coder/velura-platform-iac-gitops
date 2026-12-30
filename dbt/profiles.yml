@@ -21,3 +21,7 @@ velura_trino:
       schema: "{{ env_var('DBT_TRINO_SCHEMA', 'analytics') }}"
       threads: 2
       http_scheme: "{{ env_var('DBT_TRINO_SCHEME', 'http') }}"
+      # Fail fast instead of hanging forever when a Trino query never finishes
+      # (observed: Iceberg CTAS on gold.mart_customer_360 stuck in finishing).
+      timeout: "{{ env_var('DBT_TRINO_TIMEOUT', '300') | int }}"
+      retries: 2

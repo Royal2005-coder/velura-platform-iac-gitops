@@ -177,8 +177,12 @@ models:
         tests: [not_null]
       - name: confirmed_fraud_flag
         tests:
+          # quote: false keeps the comparison integer = integer; with the dbt
+          # default the adapter renders IN ('0','1') which Trino rejects with
+          # TYPE_MISMATCH (integer vs varchar(1)).
           - accepted_values:
               values: [0, 1]
+              quote: false
 
   - name: mart_customer_360
     description: "Gold mart: customer 360 with account/card footprint."
